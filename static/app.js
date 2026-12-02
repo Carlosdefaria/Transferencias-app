@@ -19,6 +19,9 @@ const estado = {
     // Mes que se está llenando: el actual o, si ya tiene el objetivo
     // cumplido, el siguiente. Se calcula al abrir la app (calcularMesPote).
     mesPote: mesActual(),
+    // Desglose de la persona en el mes que se ve: cada mes puede tener el suyo.
+    // Lo trae /resumen y lo pintan la tarjeta y el formulario de Ajustes.
+    desglose: null,
     // Cada recarga incrementa este número. Si llega una respuesta de una
     // recarga antigua (por ejemplo, tras cambiar rápido de persona), se ignora.
     version: 0,
@@ -331,6 +334,8 @@ async function cargarResumen(version) {
         }));
         if (version !== estado.version) return;
         pintarResumen(datos);
+        estado.desglose = datos.desglose;
+        pintarDesglose();
     } catch (error) {
         if (version !== estado.version) return;
         pintarResumenConError(error.message);
@@ -909,11 +914,9 @@ async function agregarTransferencia(evento) {
 // -----------------------------------------------------
 // Cada persona tiene un importe por partida (campos con data-gasto) y su
 // objetivo mensual es el total. Lo usan el formulario de Ajustes
-// (#form-desglose) y el de añadir persona (#form-persona).
-
-function personaElegida() {
-    return estado.personas.find((p) => p.nombre === estado.persona);
-}
+// (#form-desglose) y el de añadir persona (#form-persona). Cada mes puede
+// tener su desglose: el que se guarda en Ajustes vale desde el mes que se
+// ve hasta el siguiente cambio.
 
 // Suma en céntimos para no arrastrar errores de float (0,1 + 0,2). Solo es
 // para mostrarla: el total que vale es el que calcula el servidor.
@@ -952,10 +955,11 @@ function limpiarErroresDesglose(form, idError) {
 }
 
 // La tarjeta "Desglose de gastos" y el formulario de Ajustes, con los
-// importes de la persona elegida.
+// importes de la persona elegida en el mes que se ve.
 function pintarDesglose() {
-    const desglose = personaElegida()?.desglose;
-    $("titulo-gastos").textContent = `Desglose de gastos · ${estado.persona}`;
+    const desglose = estado.desglose;
+    $("titulo-gastos").textContent = `Desglose de gastos · ${nombreMes(estado.mes)}`;
+    $("mes-desglose").textContent = nombreMesCorto(estado.mes);
     $("con-desglose").hidden = !desglose;
     $("sin-desglose").hidden = Boolean(desglose);
     if (desglose) {
@@ -986,10 +990,13 @@ async function guardarDesglose(evento) {
     try {
         const respuesta = await api("/desglose", {
             metodo: "POST",
-            datos: { desglose, persona: estado.persona },
+            datos: { desglose, persona: estado.persona, mes: estado.mes },
         });
-        avisar(`Desglose guardado · objetivo ${formatearDinero(respuesta.objetivo)}`);
-        await cargarPersonas();          // trae el desglose nuevo y lo repinta
+        avisar(`Desglose guardado · objetivo ${formatearDinero(respuesta.objetivo)} ` +
+               `desde ${nombreMesCorto(respuesta.mes)}`);
+        estado.desglose = respuesta.desglose;
+        pintarDesglose();
+        await cargarPersonas();          // la lista de Ajustes muestra el objetivo de este mes
         recargar({ silenciosa: true });  // el resumen usa el objetivo nuevo
     } catch (error) {
         mostrarErrorCampo(form.querySelector("input"), "error-desglose", error.message);
@@ -1126,7 +1133,8 @@ function pintarListaPersonas() {
         fila.querySelector(".fila-persona-nombre").textContent = p.nombre;
 
         const n = p.transferencias;
-        let detalle = `Objetivo ${formatearDinero(p.objetivo)} · ${n === 1 ? "1 transferencia" : `${n} transferencias`}`;
+        // /personas da el objetivo del mes actual (cada mes puede tener otro)
+        let detalle = `Objetivo de ${nombreMesCorto(mesActual())} ${formatearDinero(p.objetivo)} · ${n === 1 ? "1 transferencia" : `${n} transferencias`}`;
 
         // Mismas reglas que el servidor: no se elimina a quien tiene
         // transferencias ni a la última persona.

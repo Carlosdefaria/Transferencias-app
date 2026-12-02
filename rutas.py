@@ -37,11 +37,11 @@ def leer_json():
     return data
 
 
-def objetivo_de(conn, persona):
-    """Objetivo de la persona; si no existe, error 400."""
+def objetivo_de(conn, persona, mes):
+    """Objetivo y desglose de la persona para el mes; si no existe, error 400."""
     if not persona:
         raise DatosInvalidos("Falta la persona")
-    objetivo = db.obtener_objetivo(conn, persona)
+    objetivo = db.obtener_objetivo(conn, persona, mes)
     if objetivo is None:
         raise DatosInvalidos("Persona desconocida")
     return objetivo
@@ -114,7 +114,7 @@ def obtener_transferencias():
     mes = validar_mes(request.args.get("mes"))
 
     with db.conexion() as conn:
-        objetivo_de(conn, persona)
+        objetivo_de(conn, persona, mes)
         transferencias = db.listar_transferencias(conn, persona, mes)
 
     for t in transferencias:
@@ -135,7 +135,7 @@ def crear_transferencia():
     persona = data.get("persona")
 
     with db.conexion() as conn:
-        objetivo_de(conn, persona)
+        objetivo_de(conn, persona, fecha[:7])   # solo comprueba que la persona existe
         nuevo_id = db.insertar_transferencia(conn, monto, fecha, descripcion, persona,
                                              mes_cuenta, tipo)
 
@@ -199,13 +199,13 @@ def obtener_resumen():
     mes = validar_mes(request.args.get("mes"))
 
     with db.conexion() as conn:
-        objetivo = objetivo_de(conn, persona)
+        objetivo = objetivo_de(conn, persona, mes)
         totales = db.sumar_por_estado(conn, persona, mes)
 
     resumen = calcular_resumen(
         recibido=totales[(INGRESO, True)],
         pendiente=totales[(INGRESO, False)],
-        objetivo=objetivo,
+        objetivo=objetivo["objetivo"],
         retirado=totales[(RETIRADA, True)],
         retirado_pendiente=totales[(RETIRADA, False)],
     )
@@ -219,6 +219,8 @@ def obtener_resumen():
         "porcentaje": float(resumen["porcentaje"]),
         "porcentaje_pendiente": float(resumen["porcentaje_pendiente"]),
         "mes": mes,
+        # El desglose de este mes (su total es el objetivo); None si no tiene.
+        "desglose": desglose_a_json(objetivo["desglose"]),
     })
     return jsonify(respuesta)
 
@@ -226,15 +228,20 @@ def obtener_resumen():
 @bp.route("/desglose", methods=["POST"])
 @login_required
 def guardar_desglose():
-    """Guarda el desglose de gastos de una persona; su objetivo pasa a ser el total."""
+    """Guarda el desglose de gastos de una persona desde un mes.
+
+    Su total es el objetivo de ese mes y de los siguientes, hasta el próximo
+    cambio guardado. Los meses anteriores conservan su objetivo.
+    """
     data = leer_json()
     desglose, objetivo = validar_desglose(data.get("desglose"))
+    mes = validar_mes(data.get("mes"))
 
     with db.conexion() as conn:
-        objetivo_de(conn, data.get("persona"))
-        db.guardar_desglose(conn, data.get("persona"), desglose, objetivo)
+        objetivo_de(conn, data.get("persona"), mes)
+        db.guardar_desglose(conn, data.get("persona"), mes, desglose, objetivo)
 
-    return jsonify({"mensaje": "ok", "objetivo": importe(objetivo),
+    return jsonify({"mensaje": "ok", "mes": mes, "objetivo": importe(objetivo),
                     "desglose": desglose_a_json(desglose)})
 
 
@@ -246,17 +253,19 @@ def desglose_a_json(desglose):
     return None if desglose is None else {clave: importe(v) for clave, v in desglose.items()}
 
 
-def persona_a_json(persona):
-    return {**persona, "objetivo": importe(persona["objetivo"]),
-            "desglose": desglose_a_json(persona["desglose"])}
+def persona_a_json(conn, persona):
+    """Persona con el objetivo y el desglose del mes actual."""
+    actual = db.obtener_objetivo(conn, persona["nombre"], validar_mes())
+    return {**persona, "objetivo": importe(actual["objetivo"]),
+            "desglose": desglose_a_json(actual["desglose"])}
 
 
 @bp.route("/personas", methods=["GET"])
 @login_required
 def obtener_personas():
     with db.conexion() as conn:
-        personas = db.listar_personas(conn)
-    return jsonify([persona_a_json(p) for p in personas])
+        personas = [persona_a_json(conn, p) for p in db.listar_personas(conn)]
+    return jsonify(personas)
 
 
 @bp.route("/personas", methods=["POST"])
@@ -271,9 +280,9 @@ def crear_persona():
         if db.existe_persona(conn, nombre):
             raise Conflicto("Ya existe una persona con ese nombre")
         nuevo_id = db.insertar_persona(conn, nombre, desglose, objetivo)
-        persona = db.obtener_persona(conn, nuevo_id)
+        persona = persona_a_json(conn, db.obtener_persona(conn, nuevo_id))
 
-    return jsonify(persona_a_json(persona)), 201
+    return jsonify(persona), 201
 
 
 @bp.route("/personas/<int:id>", methods=["PUT"])
@@ -288,9 +297,9 @@ def renombrar_persona(id):
         if db.existe_persona(conn, nombre, excepto_id=id):
             raise Conflicto("Ya existe una persona con ese nombre")
         db.renombrar_persona(conn, id, persona["nombre"], nombre)
-        persona = db.obtener_persona(conn, id)
+        persona = persona_a_json(conn, db.obtener_persona(conn, id))
 
-    return jsonify(persona_a_json(persona))
+    return jsonify(persona)
 
 
 @bp.route("/personas/<int:id>", methods=["DELETE"])
@@ -306,7 +315,7 @@ def eliminar_persona(id):
                             "y no se puede eliminar")
         if db.contar_personas(conn) <= 1:
             raise Conflicto("Tiene que quedar al menos una persona")
-        db.eliminar_persona(conn, id)
+        db.eliminar_persona(conn, id, persona["nombre"])
 
     return jsonify({"mensaje": "ok"})
 

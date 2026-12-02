@@ -172,9 +172,10 @@ def test_resumen_suma_centimos_sin_errores(sesion):
     assert r["total_confirmado"] == "0.30"
 
 
-def guardar_desglose(sesion, persona, universidad, alquiler):
+def guardar_desglose(sesion, persona, universidad, alquiler, mes="2026-10"):
     return sesion.post("/desglose", json={
-        "persona": persona, "desglose": {"universidad": universidad, "alquiler": alquiler}})
+        "persona": persona, "mes": mes,
+        "desglose": {"universidad": universidad, "alquiler": alquiler}})
 
 
 def test_desglose_cambia_el_objetivo(sesion):
@@ -183,6 +184,7 @@ def test_desglose_cambia_el_objetivo(sesion):
     assert respuesta.get_json()["objetivo"] == "800.50"
     # El objetivo del resumen es el total del desglose
     assert sesion.get("/resumen?persona=Juan&mes=2026-10").get_json()["objetivo"] == "800.50"
+    # /personas da el del mes actual, que hereda el cambio de octubre de 2026
     juan = next(p for p in sesion.get("/personas").get_json() if p["nombre"] == "Juan")
     assert juan["desglose"] == {"universidad": "300.00", "alquiler": "500.50"}
     # El de Marta no cambia
@@ -191,6 +193,7 @@ def test_desglose_cambia_el_objetivo(sesion):
     assert guardar_desglose(sesion, "Juan", "0", "0").status_code == 400
     assert guardar_desglose(sesion, "Juan", "abc", "5").status_code == 400
     assert guardar_desglose(sesion, "Nadie", "5", "5").status_code == 400
+    assert guardar_desglose(sesion, "Juan", "5", "5", mes="2026-13").status_code == 400
     # Una partida a 0 sí vale
     assert guardar_desglose(sesion, "Juan", "0", "900").get_json()["objetivo"] == "900.00"
 
