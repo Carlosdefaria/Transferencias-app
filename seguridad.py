@@ -1,8 +1,9 @@
 """Medidas de seguridad: entorno, límite de intentos de login y cabeceras HTTP."""
 
 import os
-import threading
 import time
+
+import db
 
 # Render define RENDER=true en todos sus servicios. APP_ENV=produccion
 # permite activar el modo producción en otro sitio.
@@ -27,42 +28,44 @@ class LimitadorIntentos:
     programa las prueba todas en minutos. Con 5 intentos cada 15 minutos
     tardaría semanas.
 
-    Se guarda en memoria: se vacía al reiniciar el servidor y cada worker de
-    Gunicorn tiene el suyo. Para esta app (un worker) es suficiente.
+    Los intentos se guardan en la BD (tabla intentos_login), no en memoria:
+    así el límite no se pierde al reiniciar el servidor y es el mismo para
+    todos los procesos que atiendan peticiones.
+
+    Uso: registrar_intento(ip) ANTES de comprobar el PIN. Si devuelve 0,
+    se puede comprobar; el intento ya cuenta como fallo y, si el PIN es
+    correcto, reiniciar(ip) borra los fallos de esa IP.
     """
 
-    def __init__(self, maximo=5, ventana=15 * 60, reloj=time.monotonic):
+    def __init__(self, maximo=5, ventana=15 * 60, reloj=time.time):
         self.maximo = maximo
         self.ventana = ventana
-        self.reloj = reloj
-        self._fallos = {}  # ip -> lista de momentos de los fallos recientes
-        self._candado = threading.Lock()
+        self.reloj = reloj  # time.time: a diferencia de time.monotonic, vale entre procesos
 
-    def _recientes(self, ip):
-        limite = self.reloj() - self.ventana
-        fallos = [t for t in self._fallos.get(ip, []) if t > limite]
-        if fallos:
-            self._fallos[ip] = fallos
-        else:
-            self._fallos.pop(ip, None)
-        return fallos
+    def registrar_intento(self, ip):
+        """Anota un intento y devuelve 0 si se permite o los segundos de espera."""
+        ahora = int(self.reloj())
+        limite = ahora - self.ventana
 
-    def segundos_bloqueo(self, ip):
-        """0 si la IP puede intentarlo; si no, segundos hasta que pueda."""
-        with self._candado:
-            fallos = self._recientes(ip)
-            if len(fallos) < self.maximo:
+        # Primero se guarda el intento (commit) y después se cuenta. Si se
+        # contara antes, muchas peticiones lanzadas a la vez verían todas
+        # el contador a 0 y pasarían. Así, cada una ve al menos los intentos
+        # guardados antes que el suyo: como mucho 'maximo' consiguen pasar.
+        with db.conexion() as conn:
+            db.borrar_intentos_antiguos(conn, limite)
+            id_intento = db.insertar_intento(conn, ip, ahora)
+            conn.commit()
+            total, mas_antiguo = db.contar_intentos(conn, ip, limite)
+            if total <= self.maximo:
                 return 0
-            return max(1, int(fallos[0] + self.ventana - self.reloj()) + 1)
-
-    def registrar_fallo(self, ip):
-        with self._candado:
-            self._recientes(ip)
-            self._fallos.setdefault(ip, []).append(self.reloj())
+            # Bloqueado: este intento no se llega a hacer, así que no cuenta
+            # (si contara, insistir alargaría el bloqueo sin fin).
+            db.borrar_intento(conn, id_intento)
+        return max(1, mas_antiguo + self.ventana - ahora + 1)
 
     def reiniciar(self, ip):
-        with self._candado:
-            self._fallos.pop(ip, None)
+        with db.conexion() as conn:
+            db.borrar_intentos_ip(conn, ip)
 
 
 limitador_login = LimitadorIntentos()

@@ -183,3 +183,12 @@ python -m migraciones.m004_desglose aplicar --url "postgresql://..."
 En SQLite (local) no hace falta nada si borras `database.db`; si quieres
 conservarla, ejecuta los `ALTER TABLE ... ADD COLUMN` (uno por columna:
 SQLite no admite varios en la misma sentencia) con cualquier cliente de SQLite.
+
+
+## Tabla `intentos_login` (no necesita migración)
+
+Guarda los PIN incorrectos recientes para el límite de intentos de login.
+Como es una **tabla nueva** (no cambia ninguna existente), la crea
+`db.crear_tablas()` con `CREATE TABLE IF NOT EXISTS` al arrancar la app, también
+en producción. No hay que hacer nada a mano. Se puede borrar en cualquier momento
+sin perder datos: solo se olvidarían los intentos fallidos recientes.

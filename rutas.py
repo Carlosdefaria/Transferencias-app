@@ -66,7 +66,9 @@ def home():
 def login():
     ip = request.remote_addr or "desconocida"
 
-    espera = limitador_login.segundos_bloqueo(ip)
+    # El intento se anota antes de comprobar el PIN: cuenta como fallo
+    # salvo que el PIN sea correcto (entonces reiniciar() lo borra).
+    espera = limitador_login.registrar_intento(ip)
     if espera:
         minutos = (espera + 59) // 60
         respuesta = jsonify({"ok": False,
@@ -86,7 +88,6 @@ def login():
         session.permanent = True
         return jsonify({"ok": True})
 
-    limitador_login.registrar_fallo(ip)
     return jsonify({"ok": False, "error": "PIN incorrecto"}), 401
 
 

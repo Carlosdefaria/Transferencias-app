@@ -2,6 +2,7 @@
 
 import pytest
 
+import db
 from app import crear_app
 from conftest import DESGLOSE_TEST, PIN
 from seguridad import LimitadorIntentos
@@ -11,19 +12,70 @@ from seguridad import LimitadorIntentos
 # LÍMITE DE INTENTOS
 # ------------------------
 
+def limitador_con_reloj(maximo=3, ventana=60):
+    """Limitador con un reloj falso que el test adelanta a mano (reloj[0])."""
+    reloj = [1000]
+    return LimitadorIntentos(maximo=maximo, ventana=ventana, reloj=lambda: reloj[0]), reloj
+
+
 def test_limitador_bloquea_y_se_libera_con_el_tiempo():
-    reloj = [0.0]
-    limitador = LimitadorIntentos(maximo=3, ventana=60, reloj=lambda: reloj[0])
+    limitador, reloj = limitador_con_reloj()
 
     for _ in range(3):
-        assert limitador.segundos_bloqueo("1.1.1.1") == 0
-        limitador.registrar_fallo("1.1.1.1")
+        assert limitador.registrar_intento("1.1.1.1") == 0
 
-    assert limitador.segundos_bloqueo("1.1.1.1") > 0
-    assert limitador.segundos_bloqueo("2.2.2.2") == 0  # otra IP no se ve afectada
+    assert limitador.registrar_intento("1.1.1.1") == 61  # bloqueado hasta que caduque el primero
+    assert limitador.registrar_intento("2.2.2.2") == 0  # otra IP no se ve afectada
 
-    reloj[0] = 61
-    assert limitador.segundos_bloqueo("1.1.1.1") == 0
+    reloj[0] += 61
+    assert limitador.registrar_intento("1.1.1.1") == 0
+
+
+def test_intentos_bloqueados_no_alargan_el_bloqueo():
+    limitador, reloj = limitador_con_reloj()
+    for _ in range(3):
+        limitador.registrar_intento("1.1.1.1")
+
+    reloj[0] += 30
+    for _ in range(10):  # insistir mientras está bloqueada no cuenta
+        assert limitador.registrar_intento("1.1.1.1") > 0
+
+    reloj[0] += 31  # 61 s después de los primeros fallos
+    assert limitador.registrar_intento("1.1.1.1") == 0
+
+
+def test_reiniciar_borra_los_fallos_de_esa_ip():
+    limitador, _ = limitador_con_reloj()
+    for _ in range(3):
+        limitador.registrar_intento("1.1.1.1")
+        limitador.registrar_intento("2.2.2.2")
+
+    limitador.reiniciar("1.1.1.1")
+    assert limitador.registrar_intento("1.1.1.1") == 0
+    assert limitador.registrar_intento("2.2.2.2") > 0
+
+
+def test_los_fallos_sobreviven_a_un_reinicio():
+    # Un limitador nuevo (como tras reiniciar el servidor o en otro proceso)
+    # ve los fallos que guardó el anterior, porque están en la BD.
+    limitador, reloj = limitador_con_reloj()
+    for _ in range(3):
+        limitador.registrar_intento("1.1.1.1")
+
+    otro = LimitadorIntentos(maximo=3, ventana=60, reloj=lambda: reloj[0])
+    assert otro.registrar_intento("1.1.1.1") > 0
+
+
+def test_los_intentos_caducados_se_borran():
+    limitador, reloj = limitador_con_reloj()
+    for ip in ("1.1.1.1", "2.2.2.2", "3.3.3.3"):
+        limitador.registrar_intento(ip)
+
+    reloj[0] += 61
+    limitador.registrar_intento("4.4.4.4")
+    with db.conexion() as conn:
+        filas = db.ejecutar(conn, "SELECT ip FROM intentos_login").fetchall()
+    assert filas == [("4.4.4.4",)]
 
 
 def test_login_se_bloquea_tras_5_fallos(cliente):
@@ -34,6 +86,14 @@ def test_login_se_bloquea_tras_5_fallos(cliente):
     assert respuesta.status_code == 429  # bloqueado incluso con el PIN correcto
     assert "Retry-After" in respuesta.headers
     assert "Demasiados intentos" in respuesta.get_json()["error"]
+
+
+def test_login_bloqueado_entre_reinicios_de_la_app(cliente):
+    for _ in range(5):
+        cliente.post("/login", json={"pin": "0000"})
+    # Una app nueva (como tras un reinicio de Render) sigue bloqueando
+    respuesta = crear_app().test_client().post("/login", json={"pin": PIN})
+    assert respuesta.status_code == 429
 
 
 def test_acertar_reinicia_el_contador(cliente):
