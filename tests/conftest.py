@@ -45,6 +45,7 @@ def app():
     with db.conexion() as conn:
         db.ejecutar(conn, "DROP TABLE IF EXISTS transferencias")
         db.ejecutar(conn, "DROP TABLE IF EXISTS config")
+        db.ejecutar(conn, "DROP TABLE IF EXISTS objetivos")
     aplicacion = crear_app()
     aplicacion.config["TESTING"] = True
     return aplicacion

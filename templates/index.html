@@ -89,8 +89,9 @@
         <!-- Los avisos van aquí dentro mientras la ventana está abierta; si no, quedarían detrás -->
         <div class="avisos" role="status" aria-live="polite"></div>
 
-        <!-- El desglose es de la persona elegida: app.js pone su nombre en el título y
-             rellena sus importes. El objetivo mensual es su total: no se edita aparte. -->
+        <!-- El desglose es de la persona elegida en el mes que se ve: app.js pone su nombre
+             en el título y rellena sus importes. El objetivo del mes es su total: no se edita
+             aparte. Se guarda desde ese mes hasta el siguiente cambio. -->
         <section class="seccion-ajustes" aria-labelledby="titulo-desglose">
             <h3 id="titulo-desglose" class="subtitulo">Desglose de gastos</h3>
             <form id="form-desglose" class="formulario" novalidate>
@@ -107,7 +108,8 @@
                     </div>
                 </div>
                 <p id="ayuda-desglose" class="ayuda">Objetivo mensual: <strong class="total-desglose">–</strong>.
-                    Es el total del desglose y se aplica a todos los meses, también a los anteriores.</p>
+                    Es el total del desglose y se aplica desde <span id="mes-desglose">este mes</span>
+                    en adelante, hasta el siguiente cambio que hayas guardado. Los meses anteriores no cambian.</p>
                 <p id="error-desglose" class="error-campo"></p>
                 <button type="submit" class="boton secundario">Guardar desglose</button>
             </form>
@@ -316,7 +318,8 @@
                 </section>
 
                 <!-- DESGLOSE DE GASTOS de la persona elegida: lo pinta app.js
-                     (pintarDesglose()) y se edita en Ajustes. Su total es el objetivo. -->
+                     (pintarDesglose()) con el del mes que se ve y se edita en Ajustes.
+                     Su total es el objetivo de ese mes. -->
                 <section class="tarjeta" aria-labelledby="titulo-gastos">
                     <!-- Plegado: se consulta poco -->
                     <details class="plegable">
@@ -332,7 +335,7 @@
                                 <dd data-gasto="alquiler">–</dd>
                             </div>
                         </dl>
-                        <p class="texto-suave gastos-total">Total (objetivo mensual): <strong id="total-gastos">–</strong></p>
+                        <p class="texto-suave gastos-total">Total (objetivo del mes): <strong id="total-gastos">–</strong></p>
                     </div>
                     <p id="sin-desglose" class="texto-suave gastos-total" hidden>Sin desglose todavía. Rellénalo en Ajustes: su total será el objetivo mensual.</p>
                     </details>

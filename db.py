@@ -107,6 +107,19 @@ def crear_tablas():
                 CONSTRAINT config_persona_unica UNIQUE (persona)
             )
         """)
+        # Cambios de objetivo por mes: cada fila es el desglose (y su total)
+        # que vale desde el mes "desde" (AAAA-MM) hasta el siguiente cambio.
+        # Los meses anteriores al primer cambio usan el de config.
+        ejecutar(conn, f"""
+            CREATE TABLE IF NOT EXISTS objetivos (
+                id {id_columna},
+                persona TEXT NOT NULL,
+                desde TEXT NOT NULL,
+                objetivo NUMERIC(12,2) NOT NULL,
+                {" ".join(f"{columna} NUMERIC(12,2) NOT NULL," for columna in COLUMNAS_GASTO)}
+                CONSTRAINT objetivos_persona_desde UNIQUE (persona, desde)
+            )
+        """)
         # No se crean personas iniciales: con la BD vacía, la app pide la primera.
 
 
@@ -152,19 +165,41 @@ def _fila_a_transferencia(fila):
     }
 
 
-def obtener_objetivo(conn, persona):
-    """Objetivo de la persona en Decimal, o None si la persona no existe."""
-    fila = ejecutar(conn,
-                    "SELECT objetivo_total FROM config WHERE persona = %s ORDER BY id LIMIT 1",
-                    (persona,)).fetchone()
-    if fila is None:
+_COLUMNAS_DESGLOSE = ", ".join(COLUMNAS_GASTO)
+
+
+def _fila_a_objetivo(fila):
+    """(objetivo, gasto_1, gasto_2...) -> {"objetivo", "desglose"}."""
+    gastos = fila[1:]   # una columna por partida, en el orden de GASTOS
+    return {
+        "objetivo": a_decimal(fila[0] or 0),
+        # None si la persona aún no tiene desglose (personas de antes de la
+        # migración 004): conserva su objetivo hasta que se rellene.
+        "desglose": None if all(v is None for v in gastos)
+                    else {clave: a_decimal(v or 0) for clave, v in zip(GASTOS, gastos)},
+    }
+
+
+def obtener_objetivo(conn, persona, mes):
+    """Objetivo y desglose de la persona para el mes 'AAAA-MM'.
+
+    Vale el último cambio guardado para ese mes o uno anterior (tabla
+    objetivos); si no hay ninguno, el que se puso al crear la persona
+    (config). Devuelve None si la persona no existe.
+    """
+    base = ejecutar(conn, f"""
+        SELECT objetivo_total, {_COLUMNAS_DESGLOSE}
+        FROM config WHERE persona = %s ORDER BY id LIMIT 1
+    """, (persona,)).fetchone()
+    if base is None:
         return None
-    return a_decimal(fila[0] or 0)
-
-
-# El objetivo se guarda junto al desglose porque siempre es su suma: se
-# cambian a la vez y el resumen sigue leyendo solo objetivo_total.
-_SET_DESGLOSE = ", ".join(f"{columna} = %s" for columna in COLUMNAS_GASTO)
+    # Los meses 'AAAA-MM' se ordenan bien como texto, en los dos motores.
+    cambio = ejecutar(conn, f"""
+        SELECT objetivo, {_COLUMNAS_DESGLOSE}
+        FROM objetivos WHERE persona = %s AND desde <= %s
+        ORDER BY desde DESC LIMIT 1
+    """, (persona, mes)).fetchone()
+    return _fila_a_objetivo(cambio or base)
 
 
 def _importes(desglose):
@@ -172,16 +207,26 @@ def _importes(desglose):
     return [desglose[clave] for clave in GASTOS]
 
 
-def guardar_desglose(conn, persona, desglose, objetivo):
-    ejecutar(conn,
-             f"UPDATE config SET {_SET_DESGLOSE}, objetivo_total = %s WHERE persona = %s",
-             (*_importes(desglose), objetivo, persona))
+def guardar_desglose(conn, persona, mes, desglose, objetivo):
+    """Guarda el desglose (y su total) que vale desde 'mes' hasta el siguiente cambio.
+
+    Si ya había un cambio para ese mes, se sustituye (ON CONFLICT, que
+    entienden SQLite y PostgreSQL). Los meses anteriores no se tocan.
+    """
+    huecos = ", ".join(["%s"] * len(COLUMNAS_GASTO))
+    actualizar = ", ".join(f"{columna} = excluded.{columna}"
+                           for columna in ["objetivo", *COLUMNAS_GASTO])
+    ejecutar(conn, f"""
+        INSERT INTO objetivos (persona, desde, objetivo, {_COLUMNAS_DESGLOSE})
+        VALUES (%s, %s, %s, {huecos})
+        ON CONFLICT (persona, desde) DO UPDATE SET {actualizar}
+    """, (persona, mes, objetivo, *_importes(desglose)))
 
 
 # Las transferencias guardan el nombre de la persona (no su id), así que
 # para saber cuántas tiene cada una se cruzan las tablas por el nombre.
-_COLUMNAS_PERSONA = ", ".join(
-    ["c.id", "c.persona", "c.objetivo_total"] + [f"c.{columna}" for columna in COLUMNAS_GASTO])
+# El objetivo no va aquí porque depende del mes: se pide con obtener_objetivo().
+_COLUMNAS_PERSONA = "c.id, c.persona"
 _SELECT_PERSONAS = f"""
     SELECT {_COLUMNAS_PERSONA}, COUNT(t.id)
     FROM config c
@@ -190,17 +235,7 @@ _SELECT_PERSONAS = f"""
 
 
 def _fila_a_persona(fila):
-    gastos = fila[3:-1]   # una columna por partida, en el orden de GASTOS
-    return {
-        "id": fila[0],
-        "nombre": fila[1],
-        "objetivo": a_decimal(fila[2] or 0),
-        # None si la persona aún no tiene desglose (personas de antes de la
-        # migración 004): conserva su objetivo hasta que se rellene.
-        "desglose": None if all(v is None for v in gastos)
-                    else {clave: a_decimal(v or 0) for clave, v in zip(GASTOS, gastos)},
-        "transferencias": fila[-1],
-    }
+    return {"id": fila[0], "nombre": fila[1], "transferencias": fila[2]}
 
 
 def listar_personas(conn):
@@ -232,7 +267,8 @@ def contar_personas(conn):
 
 
 def insertar_persona(conn, nombre, desglose, objetivo):
-    columnas = ", ".join(COLUMNAS_GASTO)
+    """Crea la persona; su desglose vale para todos los meses hasta que se cambie."""
+    columnas = _COLUMNAS_DESGLOSE
     huecos = ", ".join(["%s"] * len(COLUMNAS_GASTO))
     return ejecutar(conn,
                     f"INSERT INTO config (persona, objetivo_total, {columnas}) "
@@ -241,17 +277,20 @@ def insertar_persona(conn, nombre, desglose, objetivo):
 
 
 def renombrar_persona(conn, id, nombre_actual, nombre_nuevo):
-    """Cambia el nombre en config y en todas sus transferencias.
+    """Cambia el nombre en config, en sus transferencias y en sus objetivos.
 
-    Las dos consultas van en la misma transacción (la de conexion()): o se
-    cambian las dos o ninguna, y nunca quedan transferencias "huérfanas".
+    Las consultas van en la misma transacción (la de conexion()): o se
+    cambian todas o ninguna, y nunca quedan filas "huérfanas".
     """
-    ejecutar(conn, "UPDATE transferencias SET persona = %s WHERE persona = %s",
-             (nombre_nuevo, nombre_actual))
+    for tabla in ("transferencias", "objetivos"):
+        ejecutar(conn, f"UPDATE {tabla} SET persona = %s WHERE persona = %s",
+                 (nombre_nuevo, nombre_actual))
     ejecutar(conn, "UPDATE config SET persona = %s WHERE id = %s", (nombre_nuevo, id))
 
 
-def eliminar_persona(conn, id):
+def eliminar_persona(conn, id, nombre):
+    """Borra la persona y sus cambios de objetivo (no tiene transferencias)."""
+    ejecutar(conn, "DELETE FROM objetivos WHERE persona = %s", (nombre,))
     ejecutar(conn, "DELETE FROM config WHERE id = %s", (id,))
 
 
