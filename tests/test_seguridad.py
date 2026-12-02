@@ -3,6 +3,7 @@
 import pytest
 
 import db
+import seguridad
 from app import crear_app
 from conftest import DESGLOSE_TEST, PIN
 from seguridad import LimitadorIntentos
@@ -177,3 +178,11 @@ def test_cuerpo_demasiado_grande(sesion):
     respuesta = sesion.post("/transferencias", data="x" * 20000,
                             content_type="application/json")
     assert respuesta.status_code == 413
+
+
+@pytest.mark.parametrize("variable, valor", [
+    ("RENDER", "true"), ("VERCEL", "1"), ("APP_ENV", "produccion")])
+def test_deteccion_de_produccion(monkeypatch, variable, valor):
+    assert not seguridad.es_produccion()
+    monkeypatch.setenv(variable, valor)
+    assert seguridad.es_produccion()

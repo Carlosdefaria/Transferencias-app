@@ -24,6 +24,7 @@ os.environ["APP_PIN"] = "4321"
 os.environ["SQLITE_PATH"] = os.path.join(tempfile.mkdtemp(), "test.db")
 # Los tests no simulan producción salvo que un test lo pida.
 os.environ.pop("RENDER", None)
+os.environ.pop("VERCEL", None)
 os.environ.pop("APP_ENV", None)
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))

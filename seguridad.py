@@ -5,10 +5,12 @@ import time
 
 import db
 
-# Render define RENDER=true en todos sus servicios. APP_ENV=produccion
-# permite activar el modo producción en otro sitio.
+# Render define RENDER=true y Vercel VERCEL=1 en todos sus despliegues.
+# APP_ENV=produccion permite activar el modo producción en otro sitio.
 def es_produccion():
-    return os.environ.get("RENDER") == "true" or os.environ.get("APP_ENV") == "produccion"
+    return (os.environ.get("RENDER") == "true"
+            or os.environ.get("VERCEL") == "1"
+            or os.environ.get("APP_ENV") == "produccion")
 
 
 def pin_configurado():
