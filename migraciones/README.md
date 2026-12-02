@@ -184,6 +184,49 @@ En SQLite (local) no hace falta nada si borras `database.db`; si quieres
 conservarla, ejecuta los `ALTER TABLE ... ADD COLUMN` (uno por columna:
 SQLite no admite varios en la misma sentencia) con cualquier cliente de SQLite.
 
+## 005 — Objetivos distintos por mes (`m005_objetivos_mes.py`)
+
+**Qué hace:** crea la tabla `objetivos`. Cada fila es un cambio del desglose
+de una persona que vale desde un mes (`desde`, texto `AAAA-MM`) hasta el
+siguiente cambio; su total (`objetivo`) es el objetivo de esos meses. Los meses
+anteriores al primer cambio siguen usando el desglose y el objetivo de
+`config`. **No cambia ningún dato existente**: la tabla empieza vacía y todos
+los meses conservan su objetivo hasta que guardes un desglose en Ajustes.
+
+**Hay que aplicarla antes de desplegar el código que la usa**: ese código
+lee la tabla y fallaría si no existe.
+
+**Opción fácil — editor SQL de Neon:** en la consola de Neon, *SQL Editor*,
+pega y ejecuta:
+
+```sql
+CREATE TABLE objetivos (
+    id SERIAL PRIMARY KEY,
+    persona TEXT NOT NULL,
+    desde TEXT NOT NULL,
+    objetivo NUMERIC(12,2) NOT NULL,
+    gasto_universidad NUMERIC(12,2) NOT NULL,
+    gasto_alquiler NUMERIC(12,2) NOT NULL,
+    CONSTRAINT objetivos_persona_desde UNIQUE (persona, desde)
+);
+```
+
+Para deshacerla (se pierden los cambios por mes; todos los meses vuelven a
+usar el desglose de `config`):
+
+```sql
+DROP TABLE objetivos;
+```
+
+**Opción con el script:**
+
+```bash
+python -m migraciones.m005_objetivos_mes comprobar --url "postgresql://..."
+python -m migraciones.m005_objetivos_mes aplicar --url "postgresql://..."
+```
+
+En SQLite (local) no hace falta nada: la app crea la tabla al arrancar
+(`CREATE TABLE IF NOT EXISTS`), también en una `database.db` que ya exista.
 
 ## Tabla `intentos_login` (no necesita migración)
 

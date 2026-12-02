@@ -11,7 +11,8 @@ import psycopg
 import pytest
 
 from conftest import crear
-from migraciones import m001_numeric, m002_mes_cuenta, m003_tipo, m004_desglose
+from migraciones import (m001_numeric, m002_mes_cuenta, m003_tipo, m004_desglose,
+                         m005_objetivos_mes)
 
 pytestmark = pytest.mark.skipif(not os.environ.get("TEST_DATABASE_URL"),
                                 reason="Necesita TEST_DATABASE_URL (PostgreSQL)")
@@ -19,6 +20,7 @@ pytestmark = pytest.mark.skipif(not os.environ.get("TEST_DATABASE_URL"),
 ESQUEMA_ANTIGUO = [
     "DROP TABLE IF EXISTS transferencias",
     "DROP TABLE IF EXISTS config",
+    "DROP TABLE IF EXISTS objetivos",
     """CREATE TABLE transferencias (
         id SERIAL PRIMARY KEY, monto FLOAT NOT NULL, fecha DATE NOT NULL,
         descripcion TEXT, persona TEXT NOT NULL, confirmada BOOLEAN DEFAULT FALSE)""",
@@ -76,13 +78,14 @@ def test_si_falla_no_cambia_nada(conn_antigua):
 
 def test_la_app_funciona_antes_y_despues_de_migrar(conn_antigua, sesion):
     # 'sesion' ha creado tablas nuevas; se vuelve al esquema antiguo. El código
-    # actual necesita las columnas de las migraciones 002 y 003, que se
+    # actual necesita los cambios de las migraciones 002 a 005, que se
     # aplican antes de desplegarlo.
     for sql in ESQUEMA_ANTIGUO:
         conn_antigua.execute(sql)
     m002_mes_cuenta.aplicar(conn_antigua)
     m003_tipo.aplicar(conn_antigua)
     m004_desglose.aplicar(conn_antigua)
+    m005_objetivos_mes.aplicar(conn_antigua)
     conn_antigua.commit()
     # Las personas de antes de la 004 conservan su objetivo y no tienen desglose
     marta = next(p for p in sesion.get("/personas").get_json() if p["nombre"] == "Marta")
@@ -126,3 +129,16 @@ def test_m003_aplicar_y_revertir(conn_antigua):
     m003_tipo.revertir(conn_antigua)
     conn_antigua.commit()
     assert not m003_tipo.columna_existe(conn_antigua)
+
+
+def test_m005_aplicar_y_revertir(conn_antigua):
+    assert m005_objetivos_mes.comprobar(conn_antigua) is False
+    m005_objetivos_mes.aplicar(conn_antigua)
+    conn_antigua.commit()
+    assert m005_objetivos_mes.tabla_existe(conn_antigua)
+    # Empieza vacía: todos los meses siguen usando el objetivo de config
+    assert m005_objetivos_mes.contar_cambios(conn_antigua) == 0
+
+    m005_objetivos_mes.revertir(conn_antigua)
+    conn_antigua.commit()
+    assert not m005_objetivos_mes.tabla_existe(conn_antigua)
