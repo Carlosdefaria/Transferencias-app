@@ -212,3 +212,17 @@ def test_app_instalable(cliente):
     assert manifiesto["display"] == "standalone"
     for icono in manifiesto["icons"]:
         assert cliente.get(icono["src"]).status_code == 200
+
+
+def test_estaticos_se_sirven_desde_public(cliente):
+    # Vercel sirve /static/x desde public/static/x (sin pasar por Flask), así
+    # que cada archivo que pide la página tiene que estar en esa ruta exacta.
+    import os
+    import re
+    raiz = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    html = cliente.get("/").get_data(as_text=True)
+    rutas = re.findall(r'(?:href|src)="(/static/[^"]+)"', html)
+    assert any(r.endswith("app.js") for r in rutas) and any(r.endswith("styles.css") for r in rutas)
+    for ruta in rutas:
+        assert os.path.isfile(os.path.join(raiz, "public", ruta.lstrip("/")))
+        assert cliente.get(ruta).status_code == 200

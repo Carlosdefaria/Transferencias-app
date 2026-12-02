@@ -78,6 +78,35 @@ python app.py
 
 ---
 
+## Despliegue en Vercel
+
+La app está preparada para Vercel sin configuración extra: Vercel detecta Flask
+por la variable `app` de `app.py`, instala `requirements.txt` y sirve
+`public/static/` desde su CDN. Usa Python 3.12 (no lee `runtime.txt`).
+
+1. En Vercel, *Add New → Project* e importa este repositorio de GitHub.
+2. En *Environment Variables* (entorno *Production*), añade:
+   - `SECRET_KEY`: una clave nueva y larga
+     (`python -c "import secrets; print(secrets.token_hex(32))"`). Puede ser
+     distinta de la de Render: al ser otro dominio, las sesiones no se comparten.
+   - `APP_PIN`: el PIN de acceso.
+   - `DATABASE_URL`: la de Neon. Mejor la cadena **pooled** (host con `-pooler`,
+     en *Connect → Connection pooling*), pensada para muchas conexiones cortas
+     como las de las funciones serverless.
+   - `APP_ENV=produccion`. Vercel ya define `VERCEL=1`, que también activa el modo
+     producción, pero así no depende de ello.
+   - No hace falta `PROXY_SALTOS`: Vercel sobrescribe `X-Forwarded-For` con la IP
+     real (1 proxy, el valor por defecto).
+3. Tras crear el proyecto, en *Settings → Functions* elige la región más cercana a
+   la de Neon: cada petición hace varias consultas y la distancia se nota.
+4. Despliega. Cada rama tiene además su URL de prueba (*Preview*); si les pones
+   variables de entorno, usa una rama de desarrollo de Neon, no `production`.
+
+Render puede seguir funcionando a la vez con el mismo código hasta que decidas
+apagarlo.
+
+---
+
 ## Aprendizajes clave
 
 Este proyecto fue desarrollado para aprender:
