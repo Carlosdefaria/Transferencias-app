@@ -120,6 +120,19 @@ def crear_tablas():
                 CONSTRAINT objetivos_persona_desde UNIQUE (persona, desde)
             )
         """)
+        # PIN incorrectos recientes, para el límite de intentos de login
+        # (seguridad.LimitadorIntentos). Se guardan en la BD y no en memoria
+        # para que el límite sobreviva a reinicios y funcione aunque haya
+        # varios procesos (o funciones serverless) atendiendo peticiones.
+        # 'momento' son segundos desde 1970 (time.time()).
+        ejecutar(conn, f"""
+            CREATE TABLE IF NOT EXISTS intentos_login (
+                id {id_columna},
+                ip TEXT NOT NULL,
+                momento BIGINT NOT NULL
+            )
+        """)
+        ejecutar(conn, "CREATE INDEX IF NOT EXISTS intentos_login_ip ON intentos_login (ip)")
         # No se crean personas iniciales: con la BD vacía, la app pide la primera.
 
 
@@ -361,3 +374,35 @@ def alternar_confirmacion(conn, id):
 
 def eliminar_transferencia(conn, id):
     ejecutar(conn, "DELETE FROM transferencias WHERE id = %s", (id,))
+
+
+# ------------------------
+# INTENTOS DE LOGIN
+# ------------------------
+
+def borrar_intentos_antiguos(conn, hasta):
+    """Borra los intentos de todas las IP anteriores a 'hasta' (ya no cuentan)."""
+    ejecutar(conn, "DELETE FROM intentos_login WHERE momento <= %s", (hasta,))
+
+
+def insertar_intento(conn, ip, momento):
+    return ejecutar(conn,
+                    "INSERT INTO intentos_login (ip, momento) VALUES (%s, %s) RETURNING id",
+                    (ip, momento)).fetchone()[0]
+
+
+def contar_intentos(conn, ip, desde):
+    """(número de intentos de la IP posteriores a 'desde', momento del más antiguo)."""
+    fila = ejecutar(conn,
+                    "SELECT COUNT(*), MIN(momento) FROM intentos_login "
+                    "WHERE ip = %s AND momento > %s",
+                    (ip, desde)).fetchone()
+    return fila[0], fila[1]
+
+
+def borrar_intento(conn, id):
+    ejecutar(conn, "DELETE FROM intentos_login WHERE id = %s", (id,))
+
+
+def borrar_intentos_ip(conn, ip):
+    ejecutar(conn, "DELETE FROM intentos_login WHERE ip = %s", (ip,))

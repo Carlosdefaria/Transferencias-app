@@ -227,3 +227,11 @@ python -m migraciones.m005_objetivos_mes aplicar --url "postgresql://..."
 
 En SQLite (local) no hace falta nada: la app crea la tabla al arrancar
 (`CREATE TABLE IF NOT EXISTS`), también en una `database.db` que ya exista.
+
+## Tabla `intentos_login` (no necesita migración)
+
+Guarda los PIN incorrectos recientes para el límite de intentos de login.
+Como es una **tabla nueva** (no cambia ninguna existente), la crea
+`db.crear_tablas()` con `CREATE TABLE IF NOT EXISTS` al arrancar la app, también
+en producción. No hay que hacer nada a mano. Se puede borrar en cualquier momento
+sin perder datos: solo se olvidarían los intentos fallidos recientes.

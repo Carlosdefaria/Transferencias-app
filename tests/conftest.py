@@ -29,15 +29,21 @@ os.environ.pop("APP_ENV", None)
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import db  # noqa: E402
-import seguridad  # noqa: E402
 from app import crear_app  # noqa: E402
 
 PIN = "4321"
+def _vaciar_intentos():
+    db.crear_tablas()  # la tabla puede no existir aún en el primer test
+    with db.conexion() as conn:
+        db.ejecutar(conn, "DELETE FROM intentos_login")
+
+
 @pytest.fixture(autouse=True)
 def limitador_limpio():
-    seguridad.limitador_login._fallos.clear()
+    """Cada test empieza sin intentos de login fallidos guardados."""
+    _vaciar_intentos()
     yield
-    seguridad.limitador_login._fallos.clear()
+    _vaciar_intentos()
 
 
 @pytest.fixture
@@ -46,6 +52,7 @@ def app():
         db.ejecutar(conn, "DROP TABLE IF EXISTS transferencias")
         db.ejecutar(conn, "DROP TABLE IF EXISTS config")
         db.ejecutar(conn, "DROP TABLE IF EXISTS objetivos")
+        db.ejecutar(conn, "DROP TABLE IF EXISTS intentos_login")
     aplicacion = crear_app()
     aplicacion.config["TESTING"] = True
     return aplicacion
