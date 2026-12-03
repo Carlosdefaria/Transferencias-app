@@ -972,6 +972,19 @@ input[type="date"]::-webkit-date-and-time-value { text-align: left; }
 }
 .leyenda-puntos > span { display: inline-flex; align-items: center; gap: .375rem; }
 
+/* Móvil: solo los 5 movimientos más recientes (la lista llega ordenada del más
+   nuevo al más antiguo). El 5 es MOVIMIENTOS_MOVIL en app.js: si cambia uno,
+   hay que cambiar el otro. #btn-ver-todos pone .ver-todos en la lista. */
+@media (max-width: 899px) {
+    #lista-transferencias:not(.ver-todos) > .movimiento:nth-child(n + 6) { display: none; }
+}
+.ver-todos {
+    display: block;
+    width: 100%;
+    margin-top: .25rem;
+    border-top: 1px solid var(--borde);
+}
+
 /* La fila que se edita se recuadra para separar el formulario del resto */
 .movimiento.editando {
     margin-block: .25rem;

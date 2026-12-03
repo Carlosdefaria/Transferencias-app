@@ -327,6 +327,10 @@
                     </div>
                     <div id="estado-lista" class="estado-lista" aria-live="polite"></div>
                     <ul id="lista-transferencias" class="lista" aria-busy="true"></ul>
+                    <!-- Móvil: solo se ven los más recientes; este enlace despliega el resto
+                         (app.js lo muestra si hay más y pone el texto) -->
+                    <button id="btn-ver-todos" type="button" class="enlace ver-todos solo-movil"
+                            aria-controls="lista-transferencias" aria-expanded="false" hidden></button>
                 </section>
 
                 <!-- DESGLOSE DE GASTOS de la persona elegida: lo pinta app.js

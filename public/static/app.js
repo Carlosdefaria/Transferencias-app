@@ -630,6 +630,7 @@ async function cargarTransferencias(version, silenciosa) {
         lista.replaceChildren();
         $("contador").textContent = "";
         $("leyenda-historial").hidden = true;
+        $("btn-ver-todos").hidden = true;
         mostrarEstadoLista("error", `No se pudo cargar el historial: ${error.message}`, recargar);
     } finally {
         if (version === estado.version) lista.setAttribute("aria-busy", "false");
@@ -649,6 +650,27 @@ function pintarTransferencias(datos) {
         mostrarEstadoLista("vacio", `No hay transferencias en ${nombreMes(datos.mes).toLowerCase()}.`,
             abrirFormularioNueva, "Añadir transferencia");
     }
+    $("btn-ver-todos").hidden = n <= MOVIMIENTOS_MOVIL;
+    pintarVerTodos();
+}
+
+// Móvil: cuántos movimientos se ven sin pulsar "Ver los N movimientos".
+// El mismo número está en styles.css (nth-child(n + 6)).
+const MOVIMIENTOS_MOVIL = 5;
+
+// Muestra u oculta los movimientos más antiguos (solo en móvil: en ordenador
+// styles.css nunca los oculta y el enlace no se ve).
+function mostrarTodos(todos) {
+    $("lista-transferencias").classList.toggle("ver-todos", todos);
+    pintarVerTodos();
+}
+
+function pintarVerTodos() {
+    const todos = $("lista-transferencias").classList.contains("ver-todos");
+    const n = $("lista-transferencias").children.length;
+    const boton = $("btn-ver-todos");
+    boton.setAttribute("aria-expanded", String(todos));
+    boton.textContent = todos ? `Ver solo los ${MOVIMIENTOS_MOVIL} últimos` : `Ver los ${n} movimientos`;
 }
 
 function crearElemento(t) {
@@ -1272,6 +1294,9 @@ async function agregarPersona(evento) {
 // cargas gestionan sus propios errores, así que nunca falla).
 function recargar({ silenciosa = false } = {}) {
     estado.version += 1;
+    // Otro mes u otra persona: la lista vuelve a mostrar solo los últimos.
+    // Tras una acción (silenciosa) se deja como estaba.
+    if (!silenciosa) mostrarTodos(false);
     marcarMesesCompletos();
     return Promise.all([cargarResumen(estado.version), cargarTransferencias(estado.version, silenciosa)]);
 }
@@ -1366,6 +1391,8 @@ document.addEventListener("DOMContentLoaded", () => {
         form.addEventListener("input", () => pintarTotalFormulario(form));
     }
     $("lista-transferencias").addEventListener("click", accionLista);
+    $("btn-ver-todos").addEventListener("click", () =>
+        mostrarTodos(!$("lista-transferencias").classList.contains("ver-todos")));
     $("form-persona").addEventListener("submit", agregarPersona);
 
     const dialogo = $("dialogo-ajustes");
