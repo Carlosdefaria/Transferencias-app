@@ -1093,7 +1093,7 @@ html:has(dialog:modal) {
 /* El ✕ solo tiene sentido dentro de la hoja */
 #tarjeta-nueva #btn-cerrar-nueva { display: none; }
 /* En la tarjeta el título deja sitio al ✕ oculto: misma altura en los dos sitios */
-.cabecera-nueva h2 { min-height: 1.5rem; }
+.cabecera-nueva h2 { min-height: 1.5rem; min-width: 0; overflow-wrap: anywhere; } /* descripciones largas en la hoja */
 
 /* Importe grande, como en una calculadora */
 .importe-grande {
@@ -1221,6 +1221,8 @@ html:has(dialog:modal) {
 .dialogo.hoja {
     margin-bottom: var(--teclado, 0px);
     max-height: calc(90dvh - var(--teclado, 0px));
+    /* Al enfocar un campo, el navegador lo deja por encima del botón pegado abajo */
+    scroll-padding-bottom: 5rem;
 }
 
 /* El botón principal de cada hoja se queda pegado abajo aunque el contenido se

@@ -877,11 +877,15 @@ function abrirEdicion(elemento) {
         const dialogo = $("dialogo-movimiento");
         dialogo.dataset.id = id;
         if (!dialogo.open) dialogo.showModal();
+        // En táctil no se enfoca un campo: abriría el teclado, que tapa el
+        // formulario, antes de saber qué se quiere cambiar.
+        // El foco va al título (tabindex="-1"), para no perderlo al cambiar el contenido.
+        (PANTALLA_TACTIL.matches ? $("titulo-movimiento") : formulario.elements.monto).focus();
     } else {
         elemento.classList.add("editando");
         elemento.replaceChildren(formulario);
+        formulario.elements.monto.focus();
     }
-    formulario.elements.monto.focus();
 }
 
 // Cancelar solo vuelve a pintar esta fila con sus datos originales (guardados
