@@ -6,7 +6,7 @@ Aplicación web sencilla para gestionar transferencias de dinero entre dos perso
 
 ## Demo
 
-https://tu-app.onrender.com
+https://tu-app.vercel.app
 
 ---
 
@@ -25,9 +25,9 @@ https://tu-app.onrender.com
 ## Tecnologías utilizadas
 
 - **Backend:** Python (Flask)
-- **Base de datos:** PostgreSQL (Render)
+- **Base de datos:** PostgreSQL (Neon)
 - **Frontend:** HTML, CSS, JavaScript
-- **Deploy:** Render
+- **Deploy:** Vercel
 
 ---
 
@@ -67,7 +67,7 @@ Permite llevar un control claro del dinero transferido mes a mes, evitando confu
 ```bash
 git clone https://github.com/Carlosdefaria/Transferencias-app.git
 cd Transferencias-app
-pip install -r requirements-dev.txt   # incluye pytest; en Render solo se usa requirements.txt
+pip install -r requirements-dev.txt   # incluye pytest; en Vercel solo se usa requirements.txt
 
 # Configurar variables de entorno (IMPORTANTE)
 cp .env.example .env   # y edita los valores
@@ -87,8 +87,7 @@ por la variable `app` de `app.py`, instala `requirements.txt` y sirve
 1. En Vercel, *Add New → Project* e importa este repositorio de GitHub.
 2. En *Environment Variables* (entorno *Production*), añade:
    - `SECRET_KEY`: una clave nueva y larga
-     (`python -c "import secrets; print(secrets.token_hex(32))"`). Puede ser
-     distinta de la de Render: al ser otro dominio, las sesiones no se comparten.
+     (`python -c "import secrets; print(secrets.token_hex(32))"`).
    - `APP_PIN`: el PIN de acceso.
    - `DATABASE_URL`: la de Neon. Mejor la cadena **pooled** (host con `-pooler`,
      en *Connect → Connection pooling*), pensada para muchas conexiones cortas
@@ -102,8 +101,8 @@ por la variable `app` de `app.py`, instala `requirements.txt` y sirve
 4. Despliega. Cada rama tiene además su URL de prueba (*Preview*); si les pones
    variables de entorno, usa una rama de desarrollo de Neon, no `production`.
 
-Render puede seguir funcionando a la vez con el mismo código hasta que decidas
-apagarlo.
+`Procfile` y `runtime.txt` son de cuando la app se desplegaba en Render. Vercel no
+los usa; se conservan por si algún día se vuelve a desplegar allí.
 
 ---
 
@@ -116,7 +115,7 @@ Este proyecto fue desarrollado para aprender:
 - Diseño de APIs REST
 - Implementación de lógica de negocio real
 - Mejores prácticas de UX/UI básicas
-- Deploy en producción (Render)
+- Deploy en producción (Vercel)
 - Uso de Git y GitHub en proyectos reales
 
 ---
