@@ -610,6 +610,21 @@ input[type="date"]::-webkit-date-and-time-value { text-align: left; }
 
 /* ---------- Resumen ---------- */
 .resumen-principal { margin: .75rem 0 1rem; }
+
+/* En móvil el título ("Diciembre de 2026 · Persona") repite el selector de mes
+   que hay justo encima: se oculta a la vista, pero lo siguen leyendo los
+   lectores de pantalla (mismas reglas que .sr-only). */
+@media (max-width: 899px) {
+    #titulo-resumen {
+        position: absolute;
+        width: 1px; height: 1px;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+    }
+    .resumen-principal { margin-top: 0; }
+}
 .resumen-principal .boton { margin-top: .5rem; }
 
 .etiqueta-dato { font-size: var(--texto-sm); color: var(--texto-suave); font-weight: 600; }
@@ -774,7 +789,18 @@ input[type="date"]::-webkit-date-and-time-value { text-align: left; }
 }
 .plegable[open] summary::after { transform: rotate(180deg); }
 .plegable[open] > .formulario,
-.plegable[open] > .desglose-datos > .cifras-gastos { margin-top: .75rem; }
+.plegable[open] .cifras-gastos { margin-top: .75rem; }
+
+/* "Ver detalles" del resumen: en móvil, un enlace discreto bajo la barra;
+   en ordenador siempre abierto (app.js) y sin el enlace */
+.detalles-resumen { margin-top: .5rem; }
+.detalles-resumen > summary { color: var(--primario); font-size: var(--texto-sm); }
+/* En móvil el desglose de gastos vive aquí dentro, separado de las cifras */
+.detalles-resumen > #contenido-desglose { margin-top: 1.25rem; }
+@media (min-width: 900px) {
+    .detalles-resumen { margin-top: 0; }
+    .detalles-resumen > summary { display: none; }
+}
 
 
 /* ---------- Historial ---------- */

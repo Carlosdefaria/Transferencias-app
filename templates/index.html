@@ -275,6 +275,11 @@
                         <span id="estado-progreso" class="estado-progreso"></span>
                     </div>
 
+                    <!-- En móvil, plegado: al abrir solo importa cuánto falta. En ordenador
+                         app.js lo deja abierto y styles.css oculta el "Ver detalles".
+                         En móvil también se trae aquí el desglose (colocarSegunPantalla). -->
+                    <details id="detalles-resumen" class="plegable detalles-resumen">
+                    <summary>Ver detalles</summary>
                     <dl class="cifras">
                         <div class="cifra cifra-confirmado">
                             <dt><span class="punto" aria-hidden="true"></span>Confirmado</dt>
@@ -294,6 +299,7 @@
                             <dd id="objetivo">–</dd>
                         </div>
                     </dl>
+                    </details>
                 </section>
 
             </div>
@@ -326,10 +332,14 @@
                 <!-- DESGLOSE DE GASTOS de la persona elegida: lo pinta app.js
                      (pintarDesglose()) con el del mes que se ve y se edita en Ajustes.
                      Su total es el objetivo de ese mes. -->
-                <section class="tarjeta" aria-labelledby="titulo-gastos">
+                <section id="tarjeta-desglose" class="tarjeta" aria-labelledby="titulo-gastos">
                     <!-- Plegado: se consulta poco -->
-                    <details class="plegable">
+                    <details id="plegable-desglose" class="plegable">
                     <summary><h2 id="titulo-gastos">Desglose de gastos</h2></summary>
+                    <!-- En móvil, app.js mueve este bloque a "Ver detalles" del resumen
+                         y la tarjeta queda oculta: una tarjeta menos al final -->
+                    <div id="contenido-desglose">
+                    <h3 class="subtitulo solo-movil">Desglose de gastos</h3>
                     <div id="con-desglose" class="desglose-datos">
                         <dl class="cifras cifras-gastos">
                             <div class="cifra">
@@ -344,6 +354,7 @@
                         <p class="texto-suave gastos-total">Total (objetivo del mes): <strong id="total-gastos">–</strong></p>
                     </div>
                     <p id="sin-desglose" class="texto-suave gastos-total" hidden>Sin desglose todavía. Rellénalo en Ajustes: su total será el objetivo mensual.</p>
+                    </div>
                     </details>
                 </section>
             </div>

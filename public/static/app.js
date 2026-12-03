@@ -268,7 +268,7 @@ async function mostrarApp() {
 }
 
 // Pantalla de la primera persona: usa el mismo formulario de "Ajustes"
-// (se mueve el nodo, como en colocarFormularioNueva()). Al añadirla,
+// (se mueve el nodo, como en colocarSegunPantalla()). Al añadirla,
 // agregarPersona() vuelve a llamar a mostrarApp().
 function mostrarBienvenida() {
     $("bienvenida-tarjeta").append($("form-persona"));
@@ -1104,15 +1104,22 @@ function abrirOpcion(evento) {
     campo.scrollIntoView({ block: "nearest" });
 }
 
-// Móvil: el formulario va en la hoja (#dialogo-nueva) y la tarjeta se oculta.
-// Ordenador: vuelve a la tarjeta. Se mueve el mismo nodo, así que no se pierde
-// lo escrito ni los "escuchadores".
-function colocarFormularioNueva() {
+// Coloca las piezas que cambian de sitio entre móvil y ordenador. Se mueve el
+// mismo nodo, así que no se pierde lo escrito ni los "escuchadores".
+// - Formulario de alta: en móvil, en la hoja (#dialogo-nueva); en ordenador, en su tarjeta.
+// - Desglose de gastos: en móvil, dentro de "Ver detalles" del resumen (una
+//   tarjeta menos); en ordenador, en su tarjeta.
+// - "Ver detalles": plegado en móvil; en ordenador siempre abierto.
+function colocarSegunPantalla() {
     const movil = PANTALLA_ESTRECHA.matches;
     const dialogo = $("dialogo-nueva");
     if (!movil && dialogo.open) dialogo.close();
     (movil ? dialogo : $("tarjeta-nueva")).append($("contenido-nueva"));
     $("tarjeta-nueva").hidden = movil;
+
+    (movil ? $("detalles-resumen") : $("plegable-desglose")).append($("contenido-desglose"));
+    $("tarjeta-desglose").hidden = movil;
+    $("detalles-resumen").open = !movil;
 }
 
 function elegirPersona(nombre) {
@@ -1338,8 +1345,8 @@ document.addEventListener("DOMContentLoaded", () => {
     });
 
     $("btn-reintentar-resumen").addEventListener("click", recargar);
-    colocarFormularioNueva();
-    PANTALLA_ESTRECHA.addEventListener("change", colocarFormularioNueva);
+    colocarSegunPantalla();
+    PANTALLA_ESTRECHA.addEventListener("change", colocarSegunPantalla);
     $("form-nueva").addEventListener("submit", agregarTransferencia);
     $("form-nueva").addEventListener("click", abrirOpcion);
     $("mes-cuenta").addEventListener("change", pintarValoresNueva);
