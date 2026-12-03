@@ -1,4 +1,5 @@
-"""Punto de entrada. Gunicorn arranca la app con 'gunicorn app:app'."""
+"""Punto de entrada. Vercel detecta la variable 'app' de este archivo
+(con Gunicorn, que usaba Render, sería 'gunicorn app:app')."""
 
 import logging
 import os
@@ -22,7 +23,7 @@ logging.basicConfig(level=logging.INFO)
 def crear_app():
     # Los archivos estáticos están en public/static: Vercel solo sirve
     # (desde su CDN) lo que hay en public/. Las URLs siguen siendo /static/...,
-    # así que en Render y en local los sirve Flask igual que antes.
+    # así que en local los sirve Flask igual que antes.
     app = Flask(__name__, static_folder="public/static")
 
     secret = os.environ.get("SECRET_KEY")
@@ -44,7 +45,7 @@ def crear_app():
     )
 
     if produccion:
-        # Render y Vercel ponen un proxy delante: sin esto, todas las peticiones
+        # Vercel pone un proxy delante: sin esto, todas las peticiones
         # parecerían venir de la misma IP (la del proxy) y el límite de
         # intentos de login bloquearía a todo el mundo a la vez.
         saltos = int(os.environ.get("PROXY_SALTOS", "1"))
