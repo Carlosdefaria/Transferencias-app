@@ -4,12 +4,6 @@ Aplicación web sencilla para gestionar transferencias de dinero entre dos perso
 
 ---
 
-## Demo
-
-https://tu-app.vercel.app
-
----
-
 ## Funcionalidades
 
 - Registro de transferencias (monto, fecha, descripción)
