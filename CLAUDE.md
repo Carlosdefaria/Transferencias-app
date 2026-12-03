@@ -18,10 +18,10 @@ App web Flask para controlar las transferencias mensuales que me envía mi padre
 - Todo se guarda, se muestra y se edita en euros. No hay conversión de divisas ni selector de moneda.
 
 ## Estructura
-- `app.py`: crea la app (`crear_app()`), registra las rutas y convierte los errores en JSON. Gunicorn usa `app:app`.
+- `app.py`: crea la app (`crear_app()`), registra las rutas y convierte los errores en JSON. Vercel detecta la variable `app` (con Gunicorn sería `app:app`).
 - `rutas.py`: Blueprint con las rutas; solo leen la petición, llaman a `logica`/`db` y responden.
 - `logica.py`: validaciones y cálculos (`calcular_resumen`). Sin Flask ni BD. Errores de negocio (`DatosInvalidos` 400, `NoEncontrada` 404, `Conflicto` 409).
-- `seguridad.py`: detección de producción (`RENDER=true`, `VERCEL=1` o `APP_ENV=produccion`), PIN, límite de intentos y cabeceras (CSP, HSTS, nosniff…). `app.py` además rechaza peticiones que modifican datos desde otro `Origin` y en producción usa `ProxyFix` para ver la IP real.
+- `seguridad.py`: detección de producción (`VERCEL=1`, `APP_ENV=produccion` o, heredado de Render, `RENDER=true`), PIN, límite de intentos y cabeceras (CSP, HSTS, nosniff…). `app.py` además rechaza peticiones que modifican datos desde otro `Origin` y en producción usa `ProxyFix` para ver la IP real.
 - `db.py`: conexión (`conexion()` hace commit/rollback y siempre cierra), creación de tablas y todas las consultas SQL.
 - `migraciones/`: scripts de cambio de esquema para PostgreSQL, que se ejecutan a mano (`comprobar`/`aplicar`/`revertir`). Nunca se ejecutan al desplegar.
 - `tests/`: pytest (`python -m pytest`). Usan SQLite temporal y nunca `DATABASE_URL`; con `TEST_DATABASE_URL` (nombre de BD con "test") se prueban contra PostgreSQL.
@@ -31,15 +31,16 @@ App web Flask para controlar las transferencias mensuales que me envía mi padre
 - Fechas en DD/MM/AAAA: los campos `type="date"` van dentro de `.caja-fecha`, con el texto pintado por `pintarFecha()` y el campo nativo invisible encima (el formato nativo depende del idioma del dispositivo). El selector de mes usa la misma técnica (`.caja-mes`).
 - `public/static/styles.css`: estilos mobile first, variables en `:root` (colores, escala de texto `--texto-*`, iconos `--ico-*`), espaciado en múltiplos de .25rem y modo oscuro con `prefers-color-scheme`.
 - `backup.py`: copia de seguridad local con `pg_dump` (rutas de Windows por defecto, configurables con `BACKUP_DIR`/`PG_DUMP_PATH`), conserva `BACKUP_DIAS` días y no borra nada si el backup falla.
-- `public/static/`: archivos estáticos. Están dentro de `public/` porque Vercel solo sirve (desde su CDN) lo que hay ahí; `crear_app()` usa `static_folder="public/static"`, así que las URLs siguen siendo `/static/...` y en Render y en local las sirve Flask.
-- `Procfile` (`web: gunicorn app:app`), `runtime.txt` (python-3.11.9), `requirements.txt` (producción, UTF-8), `requirements-dev.txt` (añade pytest), `.env.example`.
+- `public/static/`: archivos estáticos. Están dentro de `public/` porque Vercel solo sirve (desde su CDN) lo que hay ahí; `crear_app()` usa `static_folder="public/static"`, así que las URLs siguen siendo `/static/...` y en local las sirve Flask.
+- `requirements.txt` (producción, UTF-8; Vercel instala desde aquí), `requirements-dev.txt` (añade pytest), `.env.example`.
+- Heredado de Render (Vercel no los usa; se conservan por si se vuelve a desplegar allí): `Procfile` (`web: gunicorn app:app`), `runtime.txt` (python-3.11.9) y `gunicorn` en `requirements.txt`.
 
 Rutas: `/`, `/login`, `/check-auth`, `/logout`, `/transferencias` (GET con `persona` y `mes` / POST), `/transferencias/<id>` (PUT/DELETE; no se permiten sobre confirmadas → 409), `/transferencias/<id>/confirmar` (PATCH), `/resumen` (incluye `retirado` y el `desglose` del mes), `/desglose` (POST con `persona`, `mes` y `desglose`), `/personas` (GET con el `objetivo` y el `desglose` del mes actual / POST con `nombre` y `desglose`), `/personas/<id>` (PUT renombra / DELETE; 409 si tiene transferencias o es la última). Todas las de datos usan `@login_required`. En la interfaz los importes se escriben en campos de texto (`inputmode="decimal"`) y `leerImporte()` acepta coma o punto. Los importes viajan en JSON como texto con 2 decimales (`"250.00"`) y las fechas como `YYYY-MM-DD`.
 
 ## Stack
-Python 3.11 (3.12 en Vercel, que no admite 3.11 ni lee `runtime.txt`) + Flask, HTML/CSS/JS básico (sin React), SQLite (`database.db`) en desarrollo y PostgreSQL (psycopg 3) en producción, Render + Gunicorn (preparada también para Vercel: detecta `app` en `app.py` sin `vercel.json`), Git/GitHub.
+Python 3.12 en producción (Vercel no admite 3.11 ni lee `runtime.txt`; el código sigue funcionando con 3.11) + Flask, HTML/CSS/JS básico (sin React), SQLite (`database.db`) en desarrollo y PostgreSQL en Neon (psycopg 3) en producción. Despliegue en **Vercel**: detecta `app` en `app.py` sin `vercel.json`, sirve `public/` desde su CDN y define `VERCEL=1`, que activa el modo producción. Git/GitHub.
 
-Variables en `.env` (python-dotenv): `SECRET_KEY` (obligatoria), `DATABASE_URL` (si falta, se usa SQLite), `APP_PIN` (obligatoria en producción; en local, `1234` por defecto), `RENDER` / `VERCEL` (las pone cada plataforma: activan el modo producción, con cookies `Secure`, HSTS y `ProxyFix`), `PROXY_SALTOS` (proxies delante de la app, 1 por defecto), `DB_PASSWORD`, `BACKUP_DIR`, `PG_DUMP_PATH`, `BACKUP_DIAS` (solo `backup.py`). Plantilla en `.env.example`.
+Variables en `.env` (python-dotenv): `SECRET_KEY` (obligatoria), `DATABASE_URL` (si falta, se usa SQLite), `APP_PIN` (obligatoria en producción; en local, `1234` por defecto), `VERCEL` (la pone Vercel: activa el modo producción, con cookies `Secure`, HSTS y `ProxyFix`; `RENDER=true` hace lo mismo y se conserva por compatibilidad), `PROXY_SALTOS` (proxies delante de la app, 1 por defecto), `DB_PASSWORD`, `BACKUP_DIR`, `PG_DUMP_PATH`, `BACKUP_DIAS` (solo `backup.py`). Plantilla en `.env.example`.
 
 Las consultas se escriben con `%s` y se ejecutan con `db.ejecutar(conn, query, params)`, que las adapta a `?` en SQLite. Cualquier SQL nuevo debe funcionar en ambos motores (los meses se filtran con `db._FILTRO_MES`: `mes_cuenta` si existe y, si no, `fecha >= inicio AND fecha < fin`). `SQLITE_PATH` cambia la ruta de la BD local.
 
@@ -51,7 +52,7 @@ Las consultas se escriben con `%s` y se ejecutan con `db.ejecutar(conn, query, p
 - Nunca exponer claves ni credenciales.
 - La CSP solo permite scripts y estilos propios: nada de JS/CSS en línea ni `onclick` en el HTML, y nada de `innerHTML` con datos.
 - Importes con Decimal, nunca float. El código usa Decimal y las tablas nuevas se crean con `NUMERIC(12,2)` y `config.persona` única. Las tablas ya existentes en producción se migran a mano con `migraciones/m001_numeric.py` (ver `migraciones/README.md`); el código funciona con ambos esquemas. La tabla `intentos_login` (límite de intentos de login) la crea `db.crear_tablas()` al arrancar y no necesita migración. Las columnas `mes_cuenta` (`m002_mes_cuenta.py`), `tipo` (`m003_tipo.py`) y `gasto_*` (`m004_desglose.py`) y la tabla `objetivos` (`m005_objetivos_mes.py`) sí son obligatorias: hay que añadirlas en producción antes de desplegar el código que las usa.
-- Preservar funcionalidades existentes y compatibilidad con Render.
+- Preservar funcionalidades existentes y compatibilidad con Vercel (estáticos en `public/`, Python 3.12, sin `vercel.json`).
 
 ## Cómo trabajar conmigo
 - Soy estudiante de Ingeniería Informática (Python, HTML/CSS, JS básico) y quiero aprender, no solo copiar código.
@@ -63,18 +64,16 @@ Las consultas se escriben con `%s` y se ejecutan con `db.ejecutar(conn, query, p
 - Estilo profesional, directo y sin tecnicismos sin explicar.
 
 ## Conectores MCP (`.mcp.json`)
-- `.mcp.json` define dos conectores de proyecto: Neon (base de datos PostgreSQL) y Render (despliegue).
+- `.mcp.json` define un conector de proyecto: Neon (base de datos PostgreSQL).
 - Neon se autoriza con OAuth desde `/mcp`. Solo tiene acceso al proyecto `app-transferencias` (`holy-bird-16822427`), cuya única rama es `production`.
-- Render necesita la variable de entorno `RENDER_API_KEY`. Solo está en el ordenador local y nunca se guarda en el repo.
-- El servidor MCP de Render a veces falla de forma temporal (503 o timeout). Si pasa, reconectar desde `/mcp` más tarde antes de pensar que la clave está mal.
 
 ### Tipos de sesión
-- **Sesión local ("This computer")**: para infraestructura. Logs y estado de los despliegues en Render; esquema y consultas en Neon.
-- **Sesión en la nube conectada al repo de GitHub**: para código, con ramas y pull requests. No tiene acceso a Render ni a Neon.
+- **Sesión local ("This computer")**: para infraestructura. Esquema y consultas en Neon. Los despliegues y logs de Vercel los consulto yo desde su panel.
+- **Sesión en la nube conectada al repo de GitHub**: para código, con ramas y pull requests. No tiene acceso a Neon ni a Vercel.
 
 ### Reglas
 - En sesiones locales, los conectores se usan sobre todo para leer. Antes de cualquier cambio (variables de entorno, despliegues, migraciones, SQL que modifique datos), explicar qué se hará y esperar mi confirmación.
 - No cambiar código del proyecto en sesiones locales: mi carpeta puede ir por detrás de GitHub. El código se cambia en sesiones con el repo.
 - Nunca ejecutar SQL que modifique datos en `production` sin mi confirmación. Para pruebas, proponer una rama de desarrollo en Neon.
 - Nunca mostrar, copiar ni guardar claves ni credenciales.
-- Si una tarea de código necesita información de Render o Neon, decirme qué consultar; yo la paso desde una sesión local.
+- Si una tarea de código necesita información de Vercel o Neon, decirme qué consultar; yo la paso desde una sesión local.
