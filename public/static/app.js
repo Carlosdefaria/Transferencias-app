@@ -268,7 +268,7 @@ async function mostrarApp() {
 }
 
 // Pantalla de la primera persona: usa el mismo formulario de "Ajustes"
-// (se mueve el nodo, como en colocarFormularioNueva()). Al añadirla,
+// (se mueve el nodo, como en colocarSegunPantalla()). Al añadirla,
 // agregarPersona() vuelve a llamar a mostrarApp().
 function mostrarBienvenida() {
     $("bienvenida-tarjeta").append($("form-persona"));
@@ -630,6 +630,7 @@ async function cargarTransferencias(version, silenciosa) {
         lista.replaceChildren();
         $("contador").textContent = "";
         $("leyenda-historial").hidden = true;
+        $("btn-ver-todos").hidden = true;
         mostrarEstadoLista("error", `No se pudo cargar el historial: ${error.message}`, recargar);
     } finally {
         if (version === estado.version) lista.setAttribute("aria-busy", "false");
@@ -649,6 +650,27 @@ function pintarTransferencias(datos) {
         mostrarEstadoLista("vacio", `No hay transferencias en ${nombreMes(datos.mes).toLowerCase()}.`,
             abrirFormularioNueva, "Añadir transferencia");
     }
+    $("btn-ver-todos").hidden = n <= MOVIMIENTOS_MOVIL;
+    pintarVerTodos();
+}
+
+// Móvil: cuántos movimientos se ven sin pulsar "Ver los N movimientos".
+// El mismo número está en styles.css (nth-child(n + 6)).
+const MOVIMIENTOS_MOVIL = 5;
+
+// Muestra u oculta los movimientos más antiguos (solo en móvil: en ordenador
+// styles.css nunca los oculta y el enlace no se ve).
+function mostrarTodos(todos) {
+    $("lista-transferencias").classList.toggle("ver-todos", todos);
+    pintarVerTodos();
+}
+
+function pintarVerTodos() {
+    const todos = $("lista-transferencias").classList.contains("ver-todos");
+    const n = $("lista-transferencias").children.length;
+    const boton = $("btn-ver-todos");
+    boton.setAttribute("aria-expanded", String(todos));
+    boton.textContent = todos ? `Ver solo los ${MOVIMIENTOS_MOVIL} últimos` : `Ver los ${n} movimientos`;
 }
 
 function crearElemento(t) {
@@ -691,7 +713,67 @@ function crearElemento(t) {
         if (t.confirmada) boton.remove();
         else boton.setAttribute("aria-label", `${boton.textContent}: ${descripcion}`);
     }
+
+    // Móvil: la fila entera abre la hoja de acciones. El lector de pantalla lee
+    // lo mismo que se ve en la fila.
+    elemento.querySelector("[data-accion=abrir]").setAttribute("aria-label", [
+        t.descripcion || "Sin descripción",
+        elemento.querySelector(".movimiento-monto").textContent,
+        fecha.textContent,
+        retirada && "retirada del pote",
+        t.confirmada ? "confirmada" : "pendiente",
+    ].filter(Boolean).join(", "));
     return elemento;
+}
+
+// Móvil: hoja inferior con las acciones de un movimiento (al tocar su fila).
+// Los datos salen de la propia fila (data-*), como en la edición.
+function abrirHojaMovimiento(elemento) {
+    const { id, descripcion, fecha, tipo, mesCuenta } = elemento.dataset;
+    const confirmada = elemento.classList.contains("confirmada");
+    const acciones = $("plantilla-acciones").content.firstElementChild.cloneNode(true);
+
+    const importe = acciones.querySelector(".hoja-importe");
+    importe.textContent = elemento.querySelector(".movimiento-monto").textContent;
+    importe.classList.toggle("retirada", tipo === "retirada");
+    acciones.querySelector(".hoja-detalle").textContent = [
+        formatearFechaNumerica(fecha),
+        confirmada ? "Confirmada" : "Pendiente",
+        tipo === "retirada" && "Retirada del pote",
+        // Un adelanto: aquí sí se dice para qué pote cuenta
+        mesCuenta !== fecha.slice(0, 7) && `Pote de ${nombreMesCorto(mesCuenta)}`,
+    ].filter(Boolean).join(" · ");
+
+    // Pendiente: confirmar es lo principal. Confirmada: solo se puede volver a
+    // pendiente (editar y eliminar se ocultan y la ayuda explica por qué).
+    const confirmar = acciones.querySelector("[data-accion=confirmar]");
+    confirmar.textContent = confirmada ? "Marcar como pendiente" : "Confirmar";
+    confirmar.classList.add(confirmada ? "secundario" : "primario");
+    acciones.querySelector(".hoja-secundarias").hidden = confirmada;
+    acciones.querySelector(".hoja-ayuda").hidden = !confirmada;
+
+    $("titulo-movimiento").textContent = descripcion || "Sin descripción";
+    $("contenido-movimiento").replaceChildren(acciones);
+    const dialogo = $("dialogo-movimiento");
+    dialogo.dataset.id = id;
+    dialogo.showModal();
+}
+
+// Botones de la hoja del movimiento. Reutilizan las mismas funciones que los
+// enlaces de la fila en ordenador.
+async function accionHoja(evento) {
+    const boton = evento.target.closest("[data-accion]");
+    if (!boton) return;
+    const dialogo = $("dialogo-movimiento");
+    const elemento = $("lista-transferencias").querySelector(`.movimiento[data-id="${dialogo.dataset.id}"]`);
+    const accion = boton.dataset.accion;
+
+    if (!elemento || accion === "cancelar") return dialogo.close();
+    if (accion === "editar") return abrirEdicion(elemento);
+    // Confirmar y eliminar: la hoja se cierra antes, para que el aviso salga en la página.
+    dialogo.close();
+    if (accion === "confirmar") await alternarConfirmacion(elemento, boton);
+    if (accion === "eliminar") await eliminar(elemento, boton);
 }
 
 // En móvil el formulario está en la hoja (se abre); en ordenador, en la página.
@@ -706,27 +788,29 @@ async function accionLista(evento) {
     const boton = evento.target.closest("[data-accion]");
     if (!boton) return;
     const elemento = boton.closest(".movimiento");
-    const id = elemento.dataset.id;
 
-    if (boton.dataset.accion === "confirmar") await alternarConfirmacion(id, boton);
+    if (boton.dataset.accion === "abrir") abrirHojaMovimiento(elemento);
+    if (boton.dataset.accion === "confirmar") await alternarConfirmacion(elemento, boton);
     if (boton.dataset.accion === "editar") abrirEdicion(elemento);
-    if (boton.dataset.accion === "eliminar") await eliminar(id, boton, elemento);
+    if (boton.dataset.accion === "eliminar") await eliminar(elemento, boton);
     if (boton.dataset.accion === "cancelar") cancelarEdicion(elemento);
 }
 
 // Tras repintar la lista, devuelve el foco a la misma transferencia para que
 // quien usa el teclado o un lector de pantalla no vuelva al principio de la
 // página. Si la fila ya no está (se eliminó o pasó a otro mes), va al título.
+// Solo valen botones visibles (offsetParent es null con display: none): en
+// móvil los enlaces de la fila están ocultos y el foco va a la fila (abrir).
 function devolverFoco(id, accion) {
     const fila = $("lista-transferencias").querySelector(`.movimiento[data-id="${id}"]`);
-    const destino = fila?.querySelector(`[data-accion=${accion}]`)
-        || fila?.querySelector("[data-accion]")
-        || $("titulo-historial");
+    const candidatos = fila ? [fila.querySelector(`[data-accion=${accion}]`), ...fila.querySelectorAll("[data-accion]")] : [];
+    const destino = candidatos.find((boton) => boton?.offsetParent) || $("titulo-historial");
     destino.focus();
 }
 
-async function alternarConfirmacion(id, boton) {
-    const nombre = nombreTipoFrase(boton.closest(".movimiento").dataset.tipo);
+async function alternarConfirmacion(elemento, boton) {
+    const id = elemento.dataset.id;
+    const nombre = nombreTipoFrase(elemento.dataset.tipo);
     const restaurar = ocupar(boton, "Procesando…");
     try {
         const { confirmada } = await api(`/transferencias/${id}/confirmar`, { metodo: "PATCH" });
@@ -739,8 +823,8 @@ async function alternarConfirmacion(id, boton) {
     }
 }
 
-async function eliminar(id, boton, elemento) {
-    const { monto, fecha, tipo } = elemento.dataset;
+async function eliminar(elemento, boton) {
+    const { id, monto, fecha, tipo } = elemento.dataset;
     const pregunta = `¿Eliminar la ${nombreTipo(tipo)} de ${formatearDinero(monto)} del ` +
         `${formatearFechaNumerica(fecha)}? No se puede deshacer.`;
     if (!confirm(pregunta)) return;
@@ -784,9 +868,24 @@ function abrirEdicion(elemento) {
     prepararCampoFecha(fecha);
 
     formulario.addEventListener("submit", (evento) => guardarEdicion(evento, id));
-    elemento.classList.add("editando");
-    elemento.replaceChildren(formulario);
-    formulario.elements.monto.focus();
+
+    // Móvil: en la hoja del movimiento (si se llega desde ella ya está abierta).
+    // Ordenador: en la propia fila, recuadrada.
+    if (PANTALLA_ESTRECHA.matches) {
+        $("titulo-movimiento").textContent = `Editar ${nombreTipo(elemento.dataset.tipo)}`;
+        $("contenido-movimiento").replaceChildren(formulario);
+        const dialogo = $("dialogo-movimiento");
+        dialogo.dataset.id = id;
+        if (!dialogo.open) dialogo.showModal();
+        // En táctil no se enfoca un campo: abriría el teclado, que tapa el
+        // formulario, antes de saber qué se quiere cambiar.
+        // El foco va al título (tabindex="-1"), para no perderlo al cambiar el contenido.
+        (PANTALLA_TACTIL.matches ? $("titulo-movimiento") : formulario.elements.monto).focus();
+    } else {
+        elemento.classList.add("editando");
+        elemento.replaceChildren(formulario);
+        formulario.elements.monto.focus();
+    }
 }
 
 // Cancelar solo vuelve a pintar esta fila con sus datos originales (guardados
@@ -834,6 +933,8 @@ async function guardarEdicion(evento, id) {
             },
         });
         const nombre = nombreTipoFrase(tipo.value);
+        // En móvil se editaba en la hoja: se cierra antes del aviso, para que salga en la página.
+        if ($("dialogo-movimiento").open) $("dialogo-movimiento").close();
         avisar(mesCuenta.value === estado.mes
             ? `${nombre} actualizada`
             : `${nombre} actualizada y movida a ${nombreMes(mesCuenta.value).toLowerCase()}`);
@@ -882,9 +983,23 @@ async function agregarTransferencia(evento) {
                 tipo,
             },
         });
+        // Móvil con "Ya la he recibido": se confirma enseguida con la ruta de
+        // siempre. Si eso falla, la transferencia ya existe (queda pendiente):
+        // se avisa y se sigue, sin dejar el formulario con datos ya guardados.
+        let confirmada = false;
+        let errorConfirmar = null;
+        if (PANTALLA_ESTRECHA.matches && $("confirmar-al-anadir").checked) {
+            try {
+                ({ confirmada } = await api(`/transferencias/${id}/confirmar`, { metodo: "PATCH" }));
+            } catch (error) {
+                errorConfirmar = error;
+            }
+        }
         // En móvil se cierra la hoja antes del aviso, para que salga en la página.
         if (PANTALLA_ESTRECHA.matches) $("dialogo-nueva").close();
-        avisar(`${nombreTipoFrase(tipo)} añadida a ${nombreMes(mesCuenta).toLowerCase()}`);
+        avisar(`${nombreTipoFrase(tipo)} añadida${confirmada ? " y confirmada" : ""} ` +
+               `a ${nombreMes(mesCuenta).toLowerCase()}`);
+        if (errorConfirmar) avisar(`No se pudo confirmar: ${errorConfirmar.message}. Queda pendiente.`, "error");
         monto.value = "";
         $("descripcion").value = "";
         // Lo habitual es apuntar transferencias recibidas: se vuelve a ese tipo.
@@ -1066,17 +1181,19 @@ function pintarNombrePersona() {
     pintarDesglose();
 }
 
-// Al cambiar el tipo cambian el título, el botón y la etiqueta del mes.
+// Al cambiar el tipo cambian el título, el botón, la etiqueta del mes y la casilla.
 function pintarTipoNuevo() {
     const retirada = tipoNuevo() === "retirada";
     pintarTituloNueva();
     $("btn-agregar").textContent = retirada ? "Añadir retirada" : "Añadir transferencia";
     $("etiqueta-mes-cuenta").textContent = retirada ? "Del pote de" : "Para el pote de";
+    $("texto-confirmar-al-anadir").textContent = retirada ? "Ya la he retirado" : "Ya la he recibido";
     pintarValoresNueva();
 }
 
 // Entrada rápida: los botones .valor resumen lo que se usará si no se abre
-// "Más opciones" (fecha, mes del pote y tipo), con los mismos datos del formulario.
+// "Más opciones" (fecha y mes del pote), con los mismos datos del formulario.
+// El tipo no necesita resumen: su selector está siempre a la vista.
 function pintarValoresNueva() {
     const fecha = $("fecha").value;
     const mes = $("mes-cuenta").value;
@@ -1084,7 +1201,6 @@ function pintarValoresNueva() {
     const textos = {
         "fecha": fecha ? (fecha === hoyISO() ? "Hoy, " : "") + formatearFechaNumerica(fecha) : "Elige una fecha",
         "mes-cuenta": mes ? `${retirada ? "Del pote de" : "Pote de"} ${nombreMesCorto(mes)}` : "",
-        "tipo-ingreso": retirada ? "Retirada del pote" : "Recibida",
     };
     for (const boton of document.querySelectorAll("#form-nueva .valor")) {
         boton.querySelector(".valor-texto").textContent = textos[boton.dataset.campo];
@@ -1096,23 +1212,29 @@ function abrirOpcion(evento) {
     const boton = evento.target.closest(".valor");
     if (!boton) return;
     $("mas-opciones").open = true;
-    // En el tipo, el foco va a la opción marcada (así funcionan los radios con teclado)
-    const campo = boton.dataset.campo === "tipo-ingreso"
-        ? document.querySelector("#form-nueva input[name=tipo]:checked")
-        : $(boton.dataset.campo);
+    const campo = $(boton.dataset.campo);
     campo.focus();
     campo.scrollIntoView({ block: "nearest" });
 }
 
-// Móvil: el formulario va en la hoja (#dialogo-nueva) y la tarjeta se oculta.
-// Ordenador: vuelve a la tarjeta. Se mueve el mismo nodo, así que no se pierde
-// lo escrito ni los "escuchadores".
-function colocarFormularioNueva() {
+// Coloca las piezas que cambian de sitio entre móvil y ordenador. Se mueve el
+// mismo nodo, así que no se pierde lo escrito ni los "escuchadores".
+// - Formulario de alta: en móvil, en la hoja (#dialogo-nueva); en ordenador, en su tarjeta.
+// - Desglose de gastos: en móvil, dentro de "Ver detalles" del resumen (una
+//   tarjeta menos); en ordenador, en su tarjeta.
+// - "Ver detalles": plegado en móvil; en ordenador siempre abierto.
+function colocarSegunPantalla() {
     const movil = PANTALLA_ESTRECHA.matches;
     const dialogo = $("dialogo-nueva");
     if (!movil && dialogo.open) dialogo.close();
+    // La hoja de un movimiento solo existe en móvil (en ordenador, la fila tiene sus enlaces)
+    if (!movil && $("dialogo-movimiento").open) $("dialogo-movimiento").close();
     (movil ? dialogo : $("tarjeta-nueva")).append($("contenido-nueva"));
     $("tarjeta-nueva").hidden = movil;
+
+    (movil ? $("detalles-resumen") : $("plegable-desglose")).append($("contenido-desglose"));
+    $("tarjeta-desglose").hidden = movil;
+    $("detalles-resumen").open = !movil;
 }
 
 function elegirPersona(nombre) {
@@ -1265,6 +1387,9 @@ async function agregarPersona(evento) {
 // cargas gestionan sus propios errores, así que nunca falla).
 function recargar({ silenciosa = false } = {}) {
     estado.version += 1;
+    // Otro mes u otra persona: la lista vuelve a mostrar solo los últimos.
+    // Tras una acción (silenciosa) se deja como estaba.
+    if (!silenciosa) mostrarTodos(false);
     marcarMesesCompletos();
     return Promise.all([cargarResumen(estado.version), cargarTransferencias(estado.version, silenciosa)]);
 }
@@ -1291,6 +1416,19 @@ function cambiarMes(mes) {
 }
 
 
+// iPhone: el teclado no encoge la página, se pone encima, así que una hoja
+// pegada abajo quedaría detrás. visualViewport es la parte que se ve de verdad:
+// lo que falta hasta el alto de la ventana es lo que tapa el teclado, y la hoja
+// se sube eso (--teclado en styles.css). Con zoom (scale ≠ 1) la parte visible
+// también encoge sin que haya teclado, así que entonces no se sube nada.
+function ajustarTeclado() {
+    const visible = window.visualViewport;
+    const tapado = Math.abs(visible.scale - 1) < 0.01
+        ? Math.max(0, window.innerHeight - visible.height - visible.offsetTop)
+        : 0;
+    document.documentElement.style.setProperty("--teclado", `${Math.round(tapado)}px`);
+}
+
 // Ventanas modales: se cierran con su botón ✕, con Escape (lo hace el
 // navegador) o con un clic en el fondo oscuro, fuera del contenido.
 function prepararDialogo(dialogo, botonCerrar) {
@@ -1312,7 +1450,8 @@ function prepararDialogo(dialogo, botonCerrar) {
 
 document.addEventListener("DOMContentLoaded", () => {
     $("form-login").addEventListener("submit", entrar);
-    $("btn-logout").addEventListener("click", salir);
+    // Dos botones: en la cabecera (ordenador) y dentro de Ajustes (móvil)
+    for (const boton of document.querySelectorAll(".btn-salir")) boton.addEventListener("click", salir);
 
     // Firefox y Safari de escritorio no tienen selector de mes: sería un texto
     // invisible. Sin él se queda el nombre del mes y se cambia con las flechas.
@@ -1337,8 +1476,12 @@ document.addEventListener("DOMContentLoaded", () => {
     });
 
     $("btn-reintentar-resumen").addEventListener("click", recargar);
-    colocarFormularioNueva();
-    PANTALLA_ESTRECHA.addEventListener("change", colocarFormularioNueva);
+    colocarSegunPantalla();
+    PANTALLA_ESTRECHA.addEventListener("change", colocarSegunPantalla);
+    if (window.visualViewport) {
+        window.visualViewport.addEventListener("resize", ajustarTeclado);
+        window.visualViewport.addEventListener("scroll", ajustarTeclado);
+    }
     $("form-nueva").addEventListener("submit", agregarTransferencia);
     $("form-nueva").addEventListener("click", abrirOpcion);
     $("mes-cuenta").addEventListener("change", pintarValoresNueva);
@@ -1358,6 +1501,10 @@ document.addEventListener("DOMContentLoaded", () => {
         form.addEventListener("input", () => pintarTotalFormulario(form));
     }
     $("lista-transferencias").addEventListener("click", accionLista);
+    prepararDialogo($("dialogo-movimiento"), $("btn-cerrar-movimiento"));
+    $("contenido-movimiento").addEventListener("click", accionHoja);
+    $("btn-ver-todos").addEventListener("click", () =>
+        mostrarTodos(!$("lista-transferencias").classList.contains("ver-todos")));
     $("form-persona").addEventListener("submit", agregarPersona);
 
     const dialogo = $("dialogo-ajustes");

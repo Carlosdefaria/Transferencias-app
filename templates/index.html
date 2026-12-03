@@ -72,7 +72,8 @@
             <div class="cabecera-acciones">
                 <button id="btn-ajustes" type="button" class="boton fantasma pequeno"
                         aria-haspopup="dialog" aria-controls="dialogo-ajustes">Ajustes</button>
-                <button id="btn-logout" type="button" class="boton fantasma pequeno">Cerrar sesión</button>
+                <!-- En móvil va dentro de Ajustes: aquí se pulsaba sin querer junto a "Ajustes" -->
+                <button type="button" class="boton fantasma pequeno btn-salir solo-escritorio">Cerrar sesión</button>
             </div>
         </div>
     </header>
@@ -145,6 +146,11 @@
             <button id="btn-persona" type="submit" class="boton secundario ancho">Añadir persona</button>
         </form>
         </section>
+
+        <!-- Solo en móvil: en ordenador "Cerrar sesión" sigue en la cabecera -->
+        <section class="seccion-ajustes solo-movil" aria-label="Sesión">
+            <button type="button" class="boton secundario ancho btn-salir">Cerrar sesión</button>
+        </section>
     </dialog>
 
     <main id="principal" class="contenedor" tabindex="-1">
@@ -186,7 +192,17 @@
                         <button id="btn-cerrar-nueva" type="button" class="boton icono fantasma" aria-label="Cerrar"><span class="ico ico-cerrar" aria-hidden="true"></span></button>
                     </div>
                     <form id="form-nueva" class="formulario" novalidate>
-                        <!-- Entrada rápida: a la vista solo el importe. El resto ya viene
+                        <!-- Lo primero: si entra o sale dinero. Una retirada es dinero que se
+                             coge del pote: resta en vez de sumar -->
+                        <fieldset class="segmentado selector-tipo">
+                            <legend class="sr-only">Tipo de movimiento</legend>
+                            <input type="radio" name="tipo" id="tipo-ingreso" value="ingreso" checked>
+                            <label for="tipo-ingreso">Recibida</label>
+                            <input type="radio" name="tipo" id="tipo-retirada" value="retirada">
+                            <label for="tipo-retirada">Retirada del pote</label>
+                        </fieldset>
+
+                        <!-- Entrada rápida: a la vista el importe. El resto ya viene
                              propuesto y se resume en los botones .valor -->
                         <div class="campo">
                             <label for="monto" class="sr-only">Importe en euros</label>
@@ -203,20 +219,19 @@
                         <div class="valores">
                             <button type="button" class="valor" data-campo="fecha"><span class="sr-only">Fecha: </span><span class="valor-texto"></span></button>
                             <button type="button" class="valor" data-campo="mes-cuenta"><span class="valor-texto"></span></button>
-                            <button type="button" class="valor" data-campo="tipo-ingreso"><span class="sr-only">Tipo: </span><span class="valor-texto"></span></button>
                         </div>
+
+                        <!-- Solo en móvil: casi siempre se apunta cuando el dinero ya ha llegado,
+                             así que se guarda confirmada (POST y luego PATCH .../confirmar).
+                             En ordenador lo añadido sigue quedando pendiente. -->
+                        <label class="casilla solo-movil">
+                            <input type="checkbox" id="confirmar-al-anadir" checked>
+                            <span id="texto-confirmar-al-anadir">Ya la he recibido</span>
+                        </label>
 
                         <details id="mas-opciones" class="plegable mas-opciones">
                             <summary>Más opciones</summary>
                             <div class="formulario">
-                                <!-- Una retirada es dinero que se coge del pote: resta en vez de sumar -->
-                                <fieldset class="segmentado selector-tipo">
-                                    <legend class="sr-only">Tipo de movimiento</legend>
-                                    <input type="radio" name="tipo" id="tipo-ingreso" value="ingreso" checked>
-                                    <label for="tipo-ingreso">Recibida</label>
-                                    <input type="radio" name="tipo" id="tipo-retirada" value="retirada">
-                                    <label for="tipo-retirada">Retirada del pote</label>
-                                </fieldset>
                                 <div class="campos-linea">
                                     <div class="campo">
                                         <label for="fecha" class="etiqueta">Fecha</label>
@@ -269,6 +284,11 @@
                         <span id="estado-progreso" class="estado-progreso"></span>
                     </div>
 
+                    <!-- En móvil, plegado: al abrir solo importa cuánto falta. En ordenador
+                         app.js lo deja abierto y styles.css oculta el "Ver detalles".
+                         En móvil también se trae aquí el desglose (colocarSegunPantalla). -->
+                    <details id="detalles-resumen" class="plegable detalles-resumen">
+                    <summary>Ver detalles</summary>
                     <dl class="cifras">
                         <div class="cifra cifra-confirmado">
                             <dt><span class="punto" aria-hidden="true"></span>Confirmado</dt>
@@ -288,6 +308,7 @@
                             <dd id="objetivo">–</dd>
                         </div>
                     </dl>
+                    </details>
                 </section>
 
             </div>
@@ -302,7 +323,8 @@
                     </div>
                     <!-- Leyenda y ayuda: una sola vez para toda la lista (app.js la oculta si está vacía).
                          La ayuda va plegada tras el botón "i" para que la leyenda ocupe una línea. -->
-                    <div id="leyenda-historial" class="leyenda-historial" hidden>
+                    <!-- Solo en ordenador: en móvil la hoja de cada movimiento ya dice su estado -->
+                    <div id="leyenda-historial" class="leyenda-historial solo-escritorio" hidden>
                         <p class="leyenda-puntos" aria-hidden="true">
                             <span><span class="movimiento-punto"></span>Confirmada</span>
                             <span><span class="movimiento-punto pendiente"></span>Pendiente</span>
@@ -315,15 +337,23 @@
                     </div>
                     <div id="estado-lista" class="estado-lista" aria-live="polite"></div>
                     <ul id="lista-transferencias" class="lista" aria-busy="true"></ul>
+                    <!-- Móvil: solo se ven los más recientes; este enlace despliega el resto
+                         (app.js lo muestra si hay más y pone el texto) -->
+                    <button id="btn-ver-todos" type="button" class="enlace ver-todos solo-movil"
+                            aria-controls="lista-transferencias" aria-expanded="false" hidden></button>
                 </section>
 
                 <!-- DESGLOSE DE GASTOS de la persona elegida: lo pinta app.js
                      (pintarDesglose()) con el del mes que se ve y se edita en Ajustes.
                      Su total es el objetivo de ese mes. -->
-                <section class="tarjeta" aria-labelledby="titulo-gastos">
+                <section id="tarjeta-desglose" class="tarjeta" aria-labelledby="titulo-gastos">
                     <!-- Plegado: se consulta poco -->
-                    <details class="plegable">
+                    <details id="plegable-desglose" class="plegable">
                     <summary><h2 id="titulo-gastos">Desglose de gastos</h2></summary>
+                    <!-- En móvil, app.js mueve este bloque a "Ver detalles" del resumen
+                         y la tarjeta queda oculta: una tarjeta menos al final -->
+                    <div id="contenido-desglose">
+                    <h3 class="subtitulo solo-movil">Desglose de gastos</h3>
                     <div id="con-desglose" class="desglose-datos">
                         <dl class="cifras cifras-gastos">
                             <div class="cifra">
@@ -338,6 +368,7 @@
                         <p class="texto-suave gastos-total">Total (objetivo del mes): <strong id="total-gastos">–</strong></p>
                     </div>
                     <p id="sin-desglose" class="texto-suave gastos-total" hidden>Sin desglose todavía. Rellénalo en Ajustes: su total será el objetivo mensual.</p>
+                    </div>
                     </details>
                 </section>
             </div>
@@ -346,12 +377,23 @@
 
     <!-- Móvil: botón "+" siempre visible que abre la hoja con el formulario de alta.
          En ordenador se oculta (styles.css): el formulario ya está en la página. -->
-    <button id="btn-nueva" type="button" class="fab" aria-label="Nueva transferencia"
-            aria-haspopup="dialog" aria-controls="dialogo-nueva"><span aria-hidden="true">+</span></button>
+    <!-- Un solo botón para meter y sacar dinero: el tipo se elige arriba de la hoja -->
+    <button id="btn-nueva" type="button" class="fab" aria-haspopup="dialog" aria-controls="dialogo-nueva"><span class="ico ico-mas-menos" aria-hidden="true"></span>Añadir<span class="sr-only"> transferencia o retirada</span></button>
 
     <!-- Hoja inferior (móvil): app.js mete aquí #contenido-nueva -->
     <dialog id="dialogo-nueva" class="dialogo hoja" aria-labelledby="titulo-nueva">
         <div class="avisos" role="status" aria-live="polite"></div>
+    </dialog>
+
+    <!-- Hoja inferior (móvil) de un movimiento: se abre al tocar su fila del
+         historial. Muestra sus acciones o, al pulsar "Editar", el formulario. -->
+    <dialog id="dialogo-movimiento" class="dialogo hoja" aria-labelledby="titulo-movimiento">
+        <div class="avisos" role="status" aria-live="polite"></div>
+        <div class="cabecera-nueva">
+            <h2 id="titulo-movimiento" tabindex="-1"></h2>
+            <button id="btn-cerrar-movimiento" type="button" class="boton icono fantasma" aria-label="Cerrar"><span class="ico ico-cerrar" aria-hidden="true"></span></button>
+        </div>
+        <div id="contenido-movimiento"></div>
     </dialog>
 </div>
 
@@ -372,12 +414,32 @@
             <!-- Para lectores de pantalla; a la vista ya lo dicen el "−" y el rojo -->
             <span class="sr-only etiqueta-retirada" hidden>Retirada del pote</span>
         </p>
-        <div class="movimiento-botones">
+        <!-- Ordenador: acciones en la propia fila -->
+        <div class="movimiento-botones solo-escritorio">
             <button type="button" class="enlace" data-accion="confirmar"></button>
             <button type="button" class="enlace" data-accion="editar">Editar</button>
             <button type="button" class="enlace peligro" data-accion="eliminar">Eliminar</button>
         </div>
+        <!-- Móvil: toda la fila es un botón que abre la hoja de acciones
+             (abrirHojaMovimiento). app.js le pone un aria-label con los datos. -->
+        <button type="button" class="movimiento-abrir solo-movil" data-accion="abrir"></button>
     </li>
+</template>
+
+<!-- Acciones de un movimiento en la hoja del móvil (las rellena abrirHojaMovimiento) -->
+<template id="plantilla-acciones">
+    <div class="hoja-acciones">
+        <div>
+            <p class="hoja-importe"></p>
+            <p class="hoja-detalle texto-suave"></p>
+        </div>
+        <button type="button" class="boton ancho grande" data-accion="confirmar"></button>
+        <div class="hoja-secundarias">
+            <button type="button" class="boton secundario" data-accion="editar">Editar</button>
+            <button type="button" class="boton peligro" data-accion="eliminar">Eliminar</button>
+        </div>
+        <p class="ayuda hoja-ayuda">Para editarla o eliminarla, márcala antes como pendiente.</p>
+    </div>
 </template>
 
 <!-- Plantilla de una persona en "Personas" -->
