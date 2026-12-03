@@ -818,7 +818,23 @@ input[type="date"]::-webkit-date-and-time-value { text-align: left; }
    además, llevan la etiqueta "Pendiente", para no depender solo del color. */
 #lista-transferencias { gap: 0; }
 
-.movimiento { padding: .75rem 0; }
+.movimiento { position: relative; padding: .75rem 0; } /* relative: referencia de .movimiento-abrir */
+
+/* Móvil: botón invisible que cubre toda la fila y abre la hoja de acciones.
+   Así la zona táctil es la fila entera (unos 64 px de alto), no un enlace pequeño. */
+.movimiento-abrir {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radio-pequeno);
+    background: transparent;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+/* Al tocar, la fila se tiñe un instante: confirma que se ha pulsado */
+.movimiento-abrir:active { background: color-mix(in srgb, var(--texto) 6%, transparent); }
 .movimiento + .movimiento { border-top: 1px solid var(--borde); }
 .movimiento:first-child { padding-top: .25rem; }
 
@@ -1170,6 +1186,19 @@ html:has(dialog:modal) {
     border-radius: 20px 20px 0 0;
 }
 .dialogo.hoja[open] { animation: subir .2s ease-out; }
+
+/* Hoja de un movimiento (móvil): importe, estado y acciones */
+.hoja-acciones { display: grid; gap: .75rem; }
+.hoja-importe {
+    font-size: var(--texto-2xl);
+    font-weight: 700;
+    line-height: 1.2;
+    font-variant-numeric: tabular-nums;
+}
+.hoja-importe.retirada { color: var(--retirada); }
+.hoja-secundarias { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+/* Editar dentro de la hoja: Guardar y Cancelar a lo ancho, fáciles de acertar */
+#contenido-movimiento .movimiento-acciones .boton { flex: 1; }
 @keyframes subir { from { transform: translateY(30%); opacity: .5; } }
 
 @media (max-width: 899px) {

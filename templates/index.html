@@ -314,7 +314,8 @@
                     </div>
                     <!-- Leyenda y ayuda: una sola vez para toda la lista (app.js la oculta si está vacía).
                          La ayuda va plegada tras el botón "i" para que la leyenda ocupe una línea. -->
-                    <div id="leyenda-historial" class="leyenda-historial" hidden>
+                    <!-- Solo en ordenador: en móvil la hoja de cada movimiento ya dice su estado -->
+                    <div id="leyenda-historial" class="leyenda-historial solo-escritorio" hidden>
                         <p class="leyenda-puntos" aria-hidden="true">
                             <span><span class="movimiento-punto"></span>Confirmada</span>
                             <span><span class="movimiento-punto pendiente"></span>Pendiente</span>
@@ -374,6 +375,17 @@
     <dialog id="dialogo-nueva" class="dialogo hoja" aria-labelledby="titulo-nueva">
         <div class="avisos" role="status" aria-live="polite"></div>
     </dialog>
+
+    <!-- Hoja inferior (móvil) de un movimiento: se abre al tocar su fila del
+         historial. Muestra sus acciones o, al pulsar "Editar", el formulario. -->
+    <dialog id="dialogo-movimiento" class="dialogo hoja" aria-labelledby="titulo-movimiento">
+        <div class="avisos" role="status" aria-live="polite"></div>
+        <div class="cabecera-nueva">
+            <h2 id="titulo-movimiento"></h2>
+            <button id="btn-cerrar-movimiento" type="button" class="boton icono fantasma" aria-label="Cerrar"><span class="ico ico-cerrar" aria-hidden="true"></span></button>
+        </div>
+        <div id="contenido-movimiento"></div>
+    </dialog>
 </div>
 
 <!-- Plantilla de una transferencia del historial (la rellena app.js) -->
@@ -393,12 +405,32 @@
             <!-- Para lectores de pantalla; a la vista ya lo dicen el "−" y el rojo -->
             <span class="sr-only etiqueta-retirada" hidden>Retirada del pote</span>
         </p>
-        <div class="movimiento-botones">
+        <!-- Ordenador: acciones en la propia fila -->
+        <div class="movimiento-botones solo-escritorio">
             <button type="button" class="enlace" data-accion="confirmar"></button>
             <button type="button" class="enlace" data-accion="editar">Editar</button>
             <button type="button" class="enlace peligro" data-accion="eliminar">Eliminar</button>
         </div>
+        <!-- Móvil: toda la fila es un botón que abre la hoja de acciones
+             (abrirHojaMovimiento). app.js le pone un aria-label con los datos. -->
+        <button type="button" class="movimiento-abrir solo-movil" data-accion="abrir"></button>
     </li>
+</template>
+
+<!-- Acciones de un movimiento en la hoja del móvil (las rellena abrirHojaMovimiento) -->
+<template id="plantilla-acciones">
+    <div class="hoja-acciones">
+        <div>
+            <p class="hoja-importe"></p>
+            <p class="hoja-detalle texto-suave"></p>
+        </div>
+        <button type="button" class="boton ancho grande" data-accion="confirmar"></button>
+        <div class="hoja-secundarias">
+            <button type="button" class="boton secundario" data-accion="editar">Editar</button>
+            <button type="button" class="boton peligro" data-accion="eliminar">Eliminar</button>
+        </div>
+        <p class="ayuda hoja-ayuda">Para editarla o eliminarla, márcala antes como pendiente.</p>
+    </div>
 </template>
 
 <!-- Plantilla de una persona en "Personas" -->
