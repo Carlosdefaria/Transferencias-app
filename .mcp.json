@@ -3,13 +3,6 @@
     "neon": {
       "type": "http",
       "url": "https://mcp.neon.tech/mcp"
-    },
-    "render": {
-      "type": "http",
-      "url": "https://mcp.render.com/mcp",
-      "headers": {
-        "Authorization": "Bearer ${RENDER_API_KEY}"
-      }
     }
   }
 }
