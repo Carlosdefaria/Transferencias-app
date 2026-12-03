@@ -1212,6 +1212,25 @@ html:has(dialog:modal) {
 }
 .dialogo.hoja[open] { animation: subir .2s ease-out; }
 
+/* Con el teclado abierto (iPhone) la hoja se sube lo que tapa el teclado
+   (--teclado, lo calcula ajustarTeclado() en app.js; sin teclado vale 0) */
+.dialogo.hoja {
+    margin-bottom: var(--teclado, 0px);
+    max-height: calc(90dvh - var(--teclado, 0px));
+}
+
+/* El botón principal de cada hoja se queda pegado abajo aunque el contenido se
+   desplace: siempre se ve, también con el teclado abierto. La sombra del color
+   de fondo tapa lo que pasa por debajo hasta el borde de la hoja. */
+#dialogo-nueva #btn-agregar,
+#contenido-movimiento .movimiento-acciones {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    box-shadow: 0 .75rem 0 .75rem var(--superficie);
+}
+#contenido-movimiento .movimiento-acciones { background: var(--superficie); }
+
 /* Hoja de un movimiento (móvil): importe, estado y acciones */
 .hoja-acciones { display: grid; gap: .75rem; }
 .hoja-importe {

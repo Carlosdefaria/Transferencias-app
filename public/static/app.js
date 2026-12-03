@@ -1412,6 +1412,19 @@ function cambiarMes(mes) {
 }
 
 
+// iPhone: el teclado no encoge la página, se pone encima, así que una hoja
+// pegada abajo quedaría detrás. visualViewport es la parte que se ve de verdad:
+// lo que falta hasta el alto de la ventana es lo que tapa el teclado, y la hoja
+// se sube eso (--teclado en styles.css). Con zoom (scale ≠ 1) la parte visible
+// también encoge sin que haya teclado, así que entonces no se sube nada.
+function ajustarTeclado() {
+    const visible = window.visualViewport;
+    const tapado = Math.abs(visible.scale - 1) < 0.01
+        ? Math.max(0, window.innerHeight - visible.height - visible.offsetTop)
+        : 0;
+    document.documentElement.style.setProperty("--teclado", `${Math.round(tapado)}px`);
+}
+
 // Ventanas modales: se cierran con su botón ✕, con Escape (lo hace el
 // navegador) o con un clic en el fondo oscuro, fuera del contenido.
 function prepararDialogo(dialogo, botonCerrar) {
@@ -1461,6 +1474,10 @@ document.addEventListener("DOMContentLoaded", () => {
     $("btn-reintentar-resumen").addEventListener("click", recargar);
     colocarSegunPantalla();
     PANTALLA_ESTRECHA.addEventListener("change", colocarSegunPantalla);
+    if (window.visualViewport) {
+        window.visualViewport.addEventListener("resize", ajustarTeclado);
+        window.visualViewport.addEventListener("scroll", ajustarTeclado);
+    }
     $("form-nueva").addEventListener("submit", agregarTransferencia);
     $("form-nueva").addEventListener("click", abrirOpcion);
     $("mes-cuenta").addEventListener("change", pintarValoresNueva);
