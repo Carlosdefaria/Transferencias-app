@@ -66,7 +66,17 @@
     <header class="cabecera">
         <div class="cabecera-interior">
             <p class="cabecera-titulo">
-                <span class="logo-mini" aria-hidden="true">€</span>
+                <!-- Moneda del resumen y del desglose: el <select> nativo va invisible
+                     encima del logo (como en .caja-fecha) y al tocarlo se elige € o $.
+                     app.js (cambiarMoneda) recuerda la elección en este dispositivo. -->
+                <span class="caja-moneda">
+                    <span id="logo-moneda" class="logo-mini" aria-hidden="true">€</span>
+                    <span class="flecha-moneda" aria-hidden="true"></span>
+                    <select id="selector-moneda" aria-label="Moneda de lo que falta, el objetivo y el desglose">
+                        <option value="EUR">€ Euros</option>
+                        <option value="USD">$ Dólares</option>
+                    </select>
+                </span>
                 <span class="cabecera-texto">Control de Transferencias</span>
             </p>
             <div class="cabecera-acciones">
@@ -272,6 +282,8 @@
                         <p id="restante-etiqueta" class="etiqueta-dato">Falta por recibir</p>
                         <p id="restante" class="dato-grande">–</p>
                         <p id="restante-detalle" class="texto-suave"></p>
+                        <!-- Solo en dólares: tipo del BCE usado, o aviso si no se pudo obtener -->
+                        <p id="nota-cambio" class="texto-suave nota-cambio" hidden></p>
                         <button id="btn-reintentar-resumen" type="button" class="boton secundario pequeno" hidden>Reintentar</button>
                     </div>
 

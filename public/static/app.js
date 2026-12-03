@@ -22,6 +22,13 @@ const estado = {
     // Desglose de la persona en el mes que se ve: cada mes puede tener el suyo.
     // Lo trae /resumen y lo pintan la tarjeta y el formulario de Ajustes.
     desglose: null,
+    // Moneda en la que se ven lo que falta, el objetivo y el desglose ("EUR" o
+    // "USD"). Se recuerda en este dispositivo: así un móvil puede verlo en
+    // dólares y otro en euros. Todo lo demás (historial, formularios) va en euros.
+    moneda: leerPreferencia("moneda") === "USD" ? "USD" : "EUR",
+    // Cifras en dólares que trae /resumen (con el tipo del BCE) cuando se piden;
+    // null en euros o si el BCE no ha respondido.
+    conversion: null,
     // Cada recarga incrementa este número. Si llega una respuesta de una
     // recarga antigua (por ejemplo, tras cambiar rápido de persona), se ignora.
     version: 0,
@@ -95,12 +102,14 @@ function prepararCampoFecha(input) {
 
 // Los importes llegan del servidor como texto ("1070.00") para no perder
 // precisión; aquí solo se convierten a número para mostrarlos.
-function formatearDinero(valor) {
+// En dólares llevan "≈": son una conversión con el tipo del BCE, no lo que
+// cobrará el banco.
+function formatearDinero(valor, moneda = "EUR") {
     const numero = new Intl.NumberFormat("es-ES", {
         minimumFractionDigits: 2,
         maximumFractionDigits: 2,
     }).format(Number(valor) || 0);
-    return `${numero} €`;
+    return moneda === "USD" ? `≈ ${numero} $` : `${numero} €`;
 }
 
 // "transferencia" o "retirada", para los textos de avisos y preguntas.
@@ -330,9 +339,10 @@ async function cargarResumen(version) {
 
     try {
         const datos = await api(consulta("/resumen", {
-            persona: estado.persona, mes: estado.mes,
+            persona: estado.persona, mes: estado.mes, moneda: estado.moneda,
         }));
         if (version !== estado.version) return;
+        estado.conversion = datos.conversion;
         pintarResumen(datos);
         estado.desglose = datos.desglose;
         pintarDesglose();
@@ -345,6 +355,35 @@ async function cargarResumen(version) {
             tarjeta.classList.remove("cargando");
         }
     }
+}
+
+// Debajo de lo que falta: con qué tipo se ha convertido a dólares (es el del
+// BCE, la referencia oficial y sin margen de ningún banco) o, si el BCE no ha
+// respondido, que las cifras siguen en euros. En euros no se muestra.
+function pintarNotaCambio() {
+    const nota = $("nota-cambio");
+    const c = estado.conversion;
+    nota.hidden = estado.moneda !== "USD";
+    if (nota.hidden) return;
+    if (c) {
+        const tasa = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 4 }).format(Number(c.tasa));
+        nota.textContent = `1 € = ${tasa} $ · cambio oficial del BCE del ${formatearFechaNumerica(c.fecha)}`;
+    } else {
+        nota.textContent = "No se ha podido obtener el cambio del BCE: las cifras están en euros.";
+    }
+}
+
+// El logo de la cabecera muestra el símbolo de la moneda elegida.
+function pintarMoneda() {
+    $("logo-moneda").textContent = estado.moneda === "USD" ? "$" : "€";
+    $("selector-moneda").value = estado.moneda;
+}
+
+function cambiarMoneda(moneda) {
+    estado.moneda = moneda === "USD" ? "USD" : "EUR";
+    guardarPreferencia("moneda", estado.moneda);
+    pintarMoneda();
+    recargar({ silenciosa: true });   // /resumen trae las cifras en la moneda nueva
 }
 
 // Tramos de la barra de progreso, del más alto al más bajo.
@@ -375,6 +414,7 @@ function pintarResumenConError(mensaje) {
     $("restante-etiqueta").textContent = "Falta por recibir";
     $("restante").textContent = "–";
     $("restante-detalle").textContent = `No se pudo cargar el resumen: ${mensaje}`;
+    $("nota-cambio").hidden = true;
     estado.anunciar = false;
     $("btn-reintentar-resumen").hidden = false;
 
@@ -391,6 +431,12 @@ function pintarResumenConError(mensaje) {
 function pintarResumen(datos) {
     const restante = Number(datos.restante);
     const cumplido = restante <= 0;
+    // Lo que mira al objetivo se ve en la moneda elegida: con dólares, la
+    // cifra convertida que trae /resumen; si no, la de euros.
+    const c = estado.conversion;
+    const enMoneda = (clave, signo = 1) => c
+        ? formatearDinero(signo * Number(c[clave]), "USD")
+        : formatearDinero(signo * Number(datos[clave]));
 
     $("titulo-resumen").textContent = `${nombreMes(datos.mes)} · ${estado.persona}`;
     $("btn-reintentar-resumen").hidden = true;
@@ -400,19 +446,20 @@ function pintarResumen(datos) {
 
     if (cumplido) {
         // Con el objetivo cumplido se muestra lo recibido y cuánto se ha superado.
-        $("restante").textContent = formatearDinero(datos.total_confirmado);
+        $("restante").textContent = enMoneda("total_confirmado");
         $("restante-detalle").textContent = restante < 0
-            ? `Superado en ${formatearDinero(-restante)}`
+            ? `Superado en ${enMoneda("restante", -1)}`
             : "Justo el objetivo";
     } else {
-        $("restante").textContent = formatearDinero(restante);
+        $("restante").textContent = enMoneda("restante");
         const trasPendiente = Number(datos.restante_tras_pendiente);
         $("restante-detalle").textContent = Number(datos.pendiente) > 0
             ? (trasPendiente <= 0
                 ? "Con lo pendiente se alcanzaría el objetivo"
-                : `Con lo pendiente faltarían ${formatearDinero(trasPendiente)}`)
+                : `Con lo pendiente faltarían ${enMoneda("restante_tras_pendiente")}`)
             : "";
     }
+    pintarNotaCambio();
 
     // Barra: la parte sólida es lo confirmado y la rayada lo pendiente.
     // Se recorta a 0–100: con retiradas, lo confirmado o lo pendiente pueden ser negativos.
@@ -435,7 +482,7 @@ function pintarResumen(datos) {
 
     $("confirmado").textContent = formatearDinero(datos.total_confirmado);
     $("pendiente").textContent = formatearDinero(datos.pendiente);
-    $("objetivo").textContent = formatearDinero(datos.objetivo);
+    $("objetivo").textContent = enMoneda("objetivo");
     // "Retirado" solo aparece si este mes se ha cogido dinero del pote.
     const hayRetiradas = Number(datos.retirado) > 0;
     $("retirado").textContent = formatearDinero(datos.retirado);
@@ -1078,10 +1125,17 @@ function pintarDesglose() {
     $("con-desglose").hidden = !desglose;
     $("sin-desglose").hidden = Boolean(desglose);
     if (desglose) {
+        // La tarjeta, en la moneda elegida; el formulario de Ajustes, siempre en euros.
+        const c = estado.conversion;
+        const mostrado = c ? c.desglose : desglose;
+        const moneda = c ? "USD" : "EUR";
         for (const dd of document.querySelectorAll("#con-desglose [data-gasto]")) {
-            dd.textContent = formatearDinero(desglose[dd.dataset.gasto]);
+            dd.textContent = formatearDinero(mostrado[dd.dataset.gasto], moneda);
         }
-        $("total-gastos").textContent = formatearDinero(totalDesglose(Object.values(desglose)));
+        // En dólares, el objetivo convertido es justo la suma de las partidas convertidas.
+        $("total-gastos").textContent = c
+            ? formatearDinero(c.objetivo, "USD")
+            : formatearDinero(totalDesglose(Object.values(desglose)));
     }
 
     const form = $("form-desglose");
@@ -1110,6 +1164,9 @@ async function guardarDesglose(evento) {
         avisar(`Desglose guardado · objetivo ${formatearDinero(respuesta.objetivo)} ` +
                `desde ${nombreMesCorto(respuesta.mes)}`);
         estado.desglose = respuesta.desglose;
+        // Las cifras en dólares eran del desglose anterior: hasta que llegue
+        // el resumen nuevo, la tarjeta se ve en euros.
+        estado.conversion = null;
         pintarDesglose();
         await cargarPersonas();          // la lista de Ajustes muestra el objetivo de este mes
         recargar({ silenciosa: true });  // el resumen usa el objetivo nuevo
@@ -1491,6 +1548,8 @@ document.addEventListener("DOMContentLoaded", () => {
     });
 
     $("btn-reintentar-resumen").addEventListener("click", recargar);
+    pintarMoneda();
+    $("selector-moneda").addEventListener("change", (evento) => cambiarMoneda(evento.target.value));
     colocarSegunPantalla();
     PANTALLA_ESTRECHA.addEventListener("change", colocarSegunPantalla);
     if (window.visualViewport) {
