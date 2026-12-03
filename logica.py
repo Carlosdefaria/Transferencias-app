@@ -22,6 +22,12 @@ INGRESO = "ingreso"
 RETIRADA = "retirada"
 TIPOS = (INGRESO, RETIRADA)
 
+# Monedas en las que se pueden MOSTRAR las cifras del resumen. Todo se guarda
+# en euros; en dólares se convierte con el tipo del BCE del día (cambio.py).
+EURO = "EUR"
+DOLAR = "USD"
+MONEDAS = (EURO, DOLAR)
+
 # Partidas del desglose de gastos de cada persona: clave -> nombre para los
 # errores. Las partidas son fijas (solo se editan sus importes) y cada clave
 # tiene su columna gasto_<clave> en la tabla config. El objetivo mensual de
@@ -104,6 +110,15 @@ def validar_tipo(valor):
         return INGRESO
     if valor not in TIPOS:
         raise DatosInvalidos("Tipo inválido (ingreso o retirada)")
+    return valor
+
+
+def validar_moneda(valor):
+    """Moneda en la que se muestra el resumen. Si no se indica, euros."""
+    if valor in (None, ""):
+        return EURO
+    if valor not in MONEDAS:
+        raise DatosInvalidos("Moneda inválida (EUR o USD)")
     return valor
 
 
@@ -236,3 +251,28 @@ def calcular_resumen(recibido, pendiente, objetivo,
         "porcentaje": porcentaje.quantize(una_cifra, rounding=ROUND_HALF_UP),
         "porcentaje_pendiente": porcentaje_pendiente.quantize(una_cifra, rounding=ROUND_HALF_UP),
     }
+
+
+def convertir(monto, tasa):
+    """Importe en euros convertido con la tasa (1 € = tasa), redondeado al céntimo."""
+    return (monto * tasa).quantize(CENTIMOS, rounding=ROUND_HALF_UP)
+
+
+def convertir_resumen(resumen, desglose, tasa):
+    """Cifras del resumen que se pueden ver en otra moneda, ya convertidas.
+
+    Solo se convierten las que miran al objetivo: lo que falta (o lo
+    recibido, que ocupa su sitio cuando se cumple), el objetivo y el
+    desglose. Si hay desglose, el objetivo convertido es la suma de sus
+    partidas convertidas, para que el total y el objetivo coincidan al
+    céntimo (convertir por separado podría diferir en 1 céntimo).
+    """
+    convertido = {clave: convertir(resumen[clave], tasa)
+                  for clave in ("total_confirmado", "restante", "restante_tras_pendiente")}
+    if desglose is None:
+        convertido["desglose"] = None
+        convertido["objetivo"] = convertir(resumen["objetivo"], tasa)
+    else:
+        convertido["desglose"] = {clave: convertir(v, tasa) for clave, v in desglose.items()}
+        convertido["objetivo"] = sum(convertido["desglose"].values())
+    return convertido

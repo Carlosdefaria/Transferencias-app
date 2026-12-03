@@ -6,12 +6,13 @@ from functools import wraps
 from flask import (Blueprint, current_app, jsonify, render_template, request,
                    session)
 
+import cambio
 import db
 from seguridad import limitador_login
-from logica import (INGRESO, RETIRADA, Conflicto, DatosInvalidos, NoEncontrada,
-                    calcular_resumen, validar_descripcion, validar_fecha,
-                    validar_desglose, validar_mes, validar_mes_cuenta,
-                    validar_monto, validar_nombre, validar_tipo)
+from logica import (DOLAR, INGRESO, RETIRADA, Conflicto, DatosInvalidos, NoEncontrada,
+                    calcular_resumen, convertir_resumen, validar_descripcion,
+                    validar_fecha, validar_desglose, validar_mes, validar_mes_cuenta,
+                    validar_moneda, validar_monto, validar_nombre, validar_tipo)
 
 bp = Blueprint("rutas", __name__)
 
@@ -198,6 +199,7 @@ def eliminar_transferencia(id):
 def obtener_resumen():
     persona = request.args.get("persona")
     mes = validar_mes(request.args.get("mes"))
+    moneda = validar_moneda(request.args.get("moneda"))
 
     with db.conexion() as conn:
         objetivo = objetivo_de(conn, persona, mes)
@@ -222,8 +224,26 @@ def obtener_resumen():
         "mes": mes,
         # El desglose de este mes (su total es el objetivo); None si no tiene.
         "desglose": desglose_a_json(objetivo["desglose"]),
+        # Solo si se pide en dólares; None si el BCE no responde (se ve en euros).
+        "conversion": conversion_a_json(resumen, objetivo["desglose"]) if moneda == DOLAR else None,
     })
     return jsonify(respuesta)
+
+
+def conversion_a_json(resumen, desglose):
+    """Cifras del resumen en dólares con el tipo del BCE, o None si no hay tipo."""
+    tipo = cambio.tipo_dolar()
+    if tipo is None:
+        return None
+    convertido = convertir_resumen(resumen, desglose, tipo["tasa"])
+    return {
+        "moneda": DOLAR,
+        "tasa": str(tipo["tasa"]),
+        "fecha": tipo["fecha"],
+        **{clave: importe(convertido[clave])
+           for clave in ("total_confirmado", "restante", "restante_tras_pendiente", "objetivo")},
+        "desglose": desglose_a_json(convertido["desglose"]),
+    }
 
 
 @bp.route("/desglose", methods=["POST"])

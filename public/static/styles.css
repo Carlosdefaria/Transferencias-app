@@ -266,6 +266,35 @@ button, summary, label, select, input { touch-action: manipulation; }
     font-size: var(--texto-base);
 }
 
+/* Selector de moneda: el logo con una flecha y, encima, el <select> nativo
+   invisible. Su zona táctil se amplía hasta unos 44 px. */
+.caja-moneda {
+    position: relative;
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: .25rem;
+    border-radius: 9px;
+}
+.caja-moneda:focus-within { outline: 3px solid var(--foco); outline-offset: 2px; }
+.flecha-moneda {
+    width: 14px;
+    height: 14px;
+    background: var(--texto-suave);
+    -webkit-mask: var(--ico-abajo) center / contain no-repeat;
+    mask: var(--ico-abajo) center / contain no-repeat;
+}
+.caja-moneda select {
+    position: absolute;
+    inset: -.5rem;
+    width: auto;
+    height: auto;
+    min-height: 0;
+    opacity: 0;
+    cursor: pointer;
+}
+.nota-cambio { margin-top: .25rem; font-size: var(--texto-xs); }
+
 /* En móviles solo queda el logo, para que quepan los botones
    (en un iPhone de 430 px el título ya no cabía entero) */
 @media (max-width: 480px) {
