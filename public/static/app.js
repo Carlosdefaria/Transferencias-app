@@ -979,9 +979,23 @@ async function agregarTransferencia(evento) {
                 tipo,
             },
         });
+        // Móvil con "Ya la he recibido": se confirma enseguida con la ruta de
+        // siempre. Si eso falla, la transferencia ya existe (queda pendiente):
+        // se avisa y se sigue, sin dejar el formulario con datos ya guardados.
+        let confirmada = false;
+        let errorConfirmar = null;
+        if (PANTALLA_ESTRECHA.matches && $("confirmar-al-anadir").checked) {
+            try {
+                ({ confirmada } = await api(`/transferencias/${id}/confirmar`, { metodo: "PATCH" }));
+            } catch (error) {
+                errorConfirmar = error;
+            }
+        }
         // En móvil se cierra la hoja antes del aviso, para que salga en la página.
         if (PANTALLA_ESTRECHA.matches) $("dialogo-nueva").close();
-        avisar(`${nombreTipoFrase(tipo)} añadida a ${nombreMes(mesCuenta).toLowerCase()}`);
+        avisar(`${nombreTipoFrase(tipo)} añadida${confirmada ? " y confirmada" : ""} ` +
+               `a ${nombreMes(mesCuenta).toLowerCase()}`);
+        if (errorConfirmar) avisar(`No se pudo confirmar: ${errorConfirmar.message}. Queda pendiente.`, "error");
         monto.value = "";
         $("descripcion").value = "";
         // Lo habitual es apuntar transferencias recibidas: se vuelve a ese tipo.
@@ -1163,17 +1177,19 @@ function pintarNombrePersona() {
     pintarDesglose();
 }
 
-// Al cambiar el tipo cambian el título, el botón y la etiqueta del mes.
+// Al cambiar el tipo cambian el título, el botón, la etiqueta del mes y la casilla.
 function pintarTipoNuevo() {
     const retirada = tipoNuevo() === "retirada";
     pintarTituloNueva();
     $("btn-agregar").textContent = retirada ? "Añadir retirada" : "Añadir transferencia";
     $("etiqueta-mes-cuenta").textContent = retirada ? "Del pote de" : "Para el pote de";
+    $("texto-confirmar-al-anadir").textContent = retirada ? "Ya la he retirado" : "Ya la he recibido";
     pintarValoresNueva();
 }
 
 // Entrada rápida: los botones .valor resumen lo que se usará si no se abre
-// "Más opciones" (fecha, mes del pote y tipo), con los mismos datos del formulario.
+// "Más opciones" (fecha y mes del pote), con los mismos datos del formulario.
+// El tipo no necesita resumen: su selector está siempre a la vista.
 function pintarValoresNueva() {
     const fecha = $("fecha").value;
     const mes = $("mes-cuenta").value;
@@ -1181,7 +1197,6 @@ function pintarValoresNueva() {
     const textos = {
         "fecha": fecha ? (fecha === hoyISO() ? "Hoy, " : "") + formatearFechaNumerica(fecha) : "Elige una fecha",
         "mes-cuenta": mes ? `${retirada ? "Del pote de" : "Pote de"} ${nombreMesCorto(mes)}` : "",
-        "tipo-ingreso": retirada ? "Retirada del pote" : "Recibida",
     };
     for (const boton of document.querySelectorAll("#form-nueva .valor")) {
         boton.querySelector(".valor-texto").textContent = textos[boton.dataset.campo];
@@ -1193,10 +1208,7 @@ function abrirOpcion(evento) {
     const boton = evento.target.closest(".valor");
     if (!boton) return;
     $("mas-opciones").open = true;
-    // En el tipo, el foco va a la opción marcada (así funcionan los radios con teclado)
-    const campo = boton.dataset.campo === "tipo-ingreso"
-        ? document.querySelector("#form-nueva input[name=tipo]:checked")
-        : $(boton.dataset.campo);
+    const campo = $(boton.dataset.campo);
     campo.focus();
     campo.scrollIntoView({ block: "nearest" });
 }

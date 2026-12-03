@@ -192,7 +192,17 @@
                         <button id="btn-cerrar-nueva" type="button" class="boton icono fantasma" aria-label="Cerrar"><span class="ico ico-cerrar" aria-hidden="true"></span></button>
                     </div>
                     <form id="form-nueva" class="formulario" novalidate>
-                        <!-- Entrada rápida: a la vista solo el importe. El resto ya viene
+                        <!-- Lo primero: si entra o sale dinero. Una retirada es dinero que se
+                             coge del pote: resta en vez de sumar -->
+                        <fieldset class="segmentado selector-tipo">
+                            <legend class="sr-only">Tipo de movimiento</legend>
+                            <input type="radio" name="tipo" id="tipo-ingreso" value="ingreso" checked>
+                            <label for="tipo-ingreso">Recibida</label>
+                            <input type="radio" name="tipo" id="tipo-retirada" value="retirada">
+                            <label for="tipo-retirada">Retirada del pote</label>
+                        </fieldset>
+
+                        <!-- Entrada rápida: a la vista el importe. El resto ya viene
                              propuesto y se resume en los botones .valor -->
                         <div class="campo">
                             <label for="monto" class="sr-only">Importe en euros</label>
@@ -209,20 +219,19 @@
                         <div class="valores">
                             <button type="button" class="valor" data-campo="fecha"><span class="sr-only">Fecha: </span><span class="valor-texto"></span></button>
                             <button type="button" class="valor" data-campo="mes-cuenta"><span class="valor-texto"></span></button>
-                            <button type="button" class="valor" data-campo="tipo-ingreso"><span class="sr-only">Tipo: </span><span class="valor-texto"></span></button>
                         </div>
+
+                        <!-- Solo en móvil: casi siempre se apunta cuando el dinero ya ha llegado,
+                             así que se guarda confirmada (POST y luego PATCH .../confirmar).
+                             En ordenador lo añadido sigue quedando pendiente. -->
+                        <label class="casilla solo-movil">
+                            <input type="checkbox" id="confirmar-al-anadir" checked>
+                            <span id="texto-confirmar-al-anadir">Ya la he recibido</span>
+                        </label>
 
                         <details id="mas-opciones" class="plegable mas-opciones">
                             <summary>Más opciones</summary>
                             <div class="formulario">
-                                <!-- Una retirada es dinero que se coge del pote: resta en vez de sumar -->
-                                <fieldset class="segmentado selector-tipo">
-                                    <legend class="sr-only">Tipo de movimiento</legend>
-                                    <input type="radio" name="tipo" id="tipo-ingreso" value="ingreso" checked>
-                                    <label for="tipo-ingreso">Recibida</label>
-                                    <input type="radio" name="tipo" id="tipo-retirada" value="retirada">
-                                    <label for="tipo-retirada">Retirada del pote</label>
-                                </fieldset>
                                 <div class="campos-linea">
                                     <div class="campo">
                                         <label for="fecha" class="etiqueta">Fecha</label>
@@ -368,8 +377,8 @@
 
     <!-- Móvil: botón "+" siempre visible que abre la hoja con el formulario de alta.
          En ordenador se oculta (styles.css): el formulario ya está en la página. -->
-    <button id="btn-nueva" type="button" class="fab" aria-label="Nueva transferencia"
-            aria-haspopup="dialog" aria-controls="dialogo-nueva"><span aria-hidden="true">+</span></button>
+    <!-- Un solo botón para meter y sacar dinero: el tipo se elige arriba de la hoja -->
+    <button id="btn-nueva" type="button" class="fab" aria-haspopup="dialog" aria-controls="dialogo-nueva"><span class="ico ico-mas-menos" aria-hidden="true"></span>Añadir<span class="sr-only"> transferencia o retirada</span></button>
 
     <!-- Hoja inferior (móvil): app.js mete aquí #contenido-nueva -->
     <dialog id="dialogo-nueva" class="dialogo hoja" aria-labelledby="titulo-nueva">
