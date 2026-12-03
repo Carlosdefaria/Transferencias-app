@@ -1312,7 +1312,8 @@ function prepararDialogo(dialogo, botonCerrar) {
 
 document.addEventListener("DOMContentLoaded", () => {
     $("form-login").addEventListener("submit", entrar);
-    $("btn-logout").addEventListener("click", salir);
+    // Dos botones: en la cabecera (ordenador) y dentro de Ajustes (móvil)
+    for (const boton of document.querySelectorAll(".btn-salir")) boton.addEventListener("click", salir);
 
     // Firefox y Safari de escritorio no tienen selector de mes: sería un texto
     // invisible. Sin él se queda el nombre del mes y se cambia con las flechas.

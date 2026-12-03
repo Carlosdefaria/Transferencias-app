@@ -72,7 +72,8 @@
             <div class="cabecera-acciones">
                 <button id="btn-ajustes" type="button" class="boton fantasma pequeno"
                         aria-haspopup="dialog" aria-controls="dialogo-ajustes">Ajustes</button>
-                <button id="btn-logout" type="button" class="boton fantasma pequeno">Cerrar sesión</button>
+                <!-- En móvil va dentro de Ajustes: aquí se pulsaba sin querer junto a "Ajustes" -->
+                <button type="button" class="boton fantasma pequeno btn-salir solo-escritorio">Cerrar sesión</button>
             </div>
         </div>
     </header>
@@ -144,6 +145,11 @@
             <p id="error-persona" class="error-campo"></p>
             <button id="btn-persona" type="submit" class="boton secundario ancho">Añadir persona</button>
         </form>
+        </section>
+
+        <!-- Solo en móvil: en ordenador "Cerrar sesión" sigue en la cabecera -->
+        <section class="seccion-ajustes solo-movil" aria-label="Sesión">
+            <button type="button" class="boton secundario ancho btn-salir">Cerrar sesión</button>
         </section>
     </dialog>
 
