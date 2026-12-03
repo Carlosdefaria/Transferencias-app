@@ -230,7 +230,8 @@
                         </label>
 
                         <details id="mas-opciones" class="plegable mas-opciones">
-                            <summary>Más opciones</summary>
+                            <!-- El texto cambia al abrirlo (data-cerrado / data-abierto, prepararTextoPlegable) -->
+                            <summary data-cerrado="Más opciones" data-abierto="Menos opciones">Más opciones</summary>
                             <div class="formulario">
                                 <div class="campos-linea">
                                     <div class="campo">
@@ -288,7 +289,7 @@
                          app.js lo deja abierto y styles.css oculta el "Ver detalles".
                          En móvil también se trae aquí el desglose (colocarSegunPantalla). -->
                     <details id="detalles-resumen" class="plegable detalles-resumen">
-                    <summary>Ver detalles</summary>
+                    <summary data-cerrado="Ver detalles" data-abierto="Ocultar detalles">Ver detalles</summary>
                     <dl class="cifras">
                         <div class="cifra cifra-confirmado">
                             <dt><span class="punto" aria-hidden="true"></span>Confirmado</dt>

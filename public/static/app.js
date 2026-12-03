@@ -1429,6 +1429,20 @@ function ajustarTeclado() {
     document.documentElement.style.setProperty("--teclado", `${Math.round(tapado)}px`);
 }
 
+// Plegables cuyo texto dice lo que pasará al pulsarlos: "Más opciones" cerrado
+// y "Menos opciones" abierto. El <summary> lleva los dos textos (data-cerrado y
+// data-abierto) y se repinta con el evento "toggle", que el navegador lanza
+// tanto al pulsarlo como cuando app.js cambia .open (por ejemplo, tras añadir).
+// La flecha es un ::after del CSS, así que no se pierde al cambiar el texto.
+function prepararTextoPlegable(summary) {
+    const plegable = summary.parentElement;
+    const pintar = () => {
+        summary.textContent = plegable.open ? summary.dataset.abierto : summary.dataset.cerrado;
+    };
+    plegable.addEventListener("toggle", pintar);
+    pintar();
+}
+
 // Ventanas modales: se cierran con su botón ✕, con Escape (lo hace el
 // navegador) o con un clic en el fondo oscuro, fuera del contenido.
 function prepararDialogo(dialogo, botonCerrar) {
@@ -1452,6 +1466,7 @@ document.addEventListener("DOMContentLoaded", () => {
     $("form-login").addEventListener("submit", entrar);
     // Dos botones: en la cabecera (ordenador) y dentro de Ajustes (móvil)
     for (const boton of document.querySelectorAll(".btn-salir")) boton.addEventListener("click", salir);
+    for (const summary of document.querySelectorAll("summary[data-abierto]")) prepararTextoPlegable(summary);
 
     // Firefox y Safari de escritorio no tienen selector de mes: sería un texto
     // invisible. Sin él se queda el nombre del mes y se cambia con las flechas.
