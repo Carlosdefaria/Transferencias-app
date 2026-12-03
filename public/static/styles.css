@@ -1204,6 +1204,22 @@ html:has(dialog:modal) {
 }
 .fab:hover { background: var(--primario-hover); }
 
+/* Abierta en una pestaña del navegador (no desde la pantalla de inicio): la
+   barra de Safari quita altura y la píldora tapaba el último movimiento. Aquí
+   el botón es un círculo con solo el icono "±". font-size: 0 esconde la
+   palabra "Añadir" a la vista, pero los lectores de pantalla la siguen leyendo
+   (con display: none el botón se quedaría sin nombre). El icono mide en rem,
+   así que no le afecta. Instalada (display-mode: standalone) sigue la píldora. */
+@media (display-mode: browser) {
+    .fab {
+        width: 3.5rem;
+        padding: 0;
+        justify-content: center;
+        font-size: 0;
+    }
+    .fab .ico { width: 1.5rem; height: 1.5rem; }
+}
+
 /* Hoja inferior: pegada abajo, a lo ancho (como mucho 560 px en tablet) */
 .dialogo.hoja {
     width: min(100%, 560px);
